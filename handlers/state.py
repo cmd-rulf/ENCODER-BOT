@@ -285,10 +285,12 @@ async def render_encoding_view(job_id: str, view: str = "main") -> tuple[str, An
     if view == "subtitles":
         ext_sub = settings.get("external_sub_path")
         ext_sub_name = (
-            ext_sub.replace("\\", "/").split("/")[-1] if ext_sub else "None"
+            str(ext_sub).replace("\\", "/").rstrip("/").split("/")[-1]
+            if ext_sub
+            else "None"
         )
         text = (
-            f"💬 <b>SUBTITLE & FORCE-SUB SETTINGS</b>\n\n"
+            f"💬 <b>SUBTITLE &amp; FORCE-SUB SETTINGS</b>\n\n"
             f"• Embedded Tracks: <b>{len(media.subtitle_streams)}</b>\n"
             f"• Mode: <code>{settings.get('sub_mode')}</code> | "
             f"Force Sub: <code>{'ON' if settings.get('force_subtitle') else 'OFF'}</code>\n"

@@ -398,3 +398,26 @@ def test_cleanup_stale_preserves_session_files_and_cgroup_metrics(tmp_path, monk
     assert _is_codec_param_option_error("Unrecognized option 'svtav1-params'.") is True
     assert _is_codec_param_option_error("Killed") is False
     assert _is_codec_param_option_error("") is False
+
+
+def test_python_311_fstring_syntax_compatibility():
+    import ast
+    import os
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    violations = []
+    for dp, dn, fn in os.walk(root):
+        dn[:] = [d for d in dn if d not in {".venv", "venv", "__pycache__", ".pytest_cache", ".git"}]
+        for fname in fn:
+            if not fname.endswith(".py"):
+                continue
+            path = os.path.join(dp, fname)
+            with open(path, encoding="utf-8") as fh:
+                src = fh.read()
+            tree = ast.parse(src, path)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FormattedValue):
+                    seg = ast.get_source_segment(src, node.value)
+                    if seg and "\\" in seg:
+                        violations.append((os.path.relpath(path, root), node.lineno, seg))
+    assert violations == [], f"Python 3.11 incompatible f-string backslashes found: {violations}"
