@@ -14,6 +14,10 @@ from services.ffmpeg import (
     AV1_CODECS,
     DEFAULT_AV1_CRF,
     DEFAULT_AV1_PRESET,
+    REFRAME_ALERT_TEXT,
+    REFRAME_OPTIONS,
+    normalize_aspect_ratio,
+    normalize_reframe,
     normalize_video_codec,
     resolve_standard_preset,
 )
@@ -23,13 +27,18 @@ from utils.permissions import check_user_not_banned
 
 def _format_user_settings_text(us: dict) -> str:
     wm = us.get("watermark_pref") or {}
+    aspect_disp = "16:9" if normalize_aspect_ratio(us.get("aspect_ratio")) == "16:9" else "Source"
+    rf_val = normalize_reframe(us.get("reframe"))
+    reframe_disp = "Pass (Preset Default)" if rf_val == "pass" else rf_val
+    thumb_disp = "Custom Saved ✓" if str(us.get("custom_thumb_file_id") or "").strip() else "Auto (Video Frame)"
     return (
         "⚙️ <b>PERSONAL ENCODING SETTINGS</b>\n\n"
         f"• Default Codec: <code>{escape_html(str(us.get('default_codec', 'libx264')))}</code> | "
         f"Format: <code>{escape_html(str(us.get('default_format', 'mp4')).upper())}</code>\n"
         f"• Default CRF: <code>{us.get('default_crf', 23)}</code> | "
         f"Preset: <code>{escape_html(str(us.get('default_preset', 'medium')))}</code>\n"
-        f"• Default Resolution: <code>{escape_html(str(us.get('default_resolution', 'original')))}</code>\n"
+        f"• Default Resolution: <code>{escape_html(str(us.get('default_resolution', 'original')))}</code> | "
+        f"Aspect: <code>{aspect_disp}</code> | Reframe: <code>{reframe_disp}</code>\n"
         f"• Audio: <code>{escape_html(str(us.get('default_audio_codec', 'aac')))}</code> | "
         f"<code>{escape_html(str(us.get('audio_bitrate', '128k')))}</code> | "
         f"<code>{escape_html(str(us.get('audio_channels', 'stereo')))}</code> | "
@@ -38,8 +47,10 @@ def _format_user_settings_text(us: dict) -> str:
         f"(Lang: <code>{escape_html(str(us.get('preferred_sub_lang', 'eng')))}</code>)\n"
         f"• Remove Metadata: <code>{'ON' if us.get('remove_metadata') else 'OFF'}</code> | "
         f"Auto Watermark: <code>{'ON' if wm.get('enabled') else 'OFF'}</code>\n"
-        f"• Auto Encode: <code>{'ON' if us.get('auto_encode') else 'OFF'}</code> | "
-        f"Notifications: <code>{'ON' if us.get('notify_pref', True) else 'OFF'}</code>"
+        f"• Thumbnail: <code>{thumb_disp}</code> | "
+        f"Auto Encode: <code>{'ON' if us.get('auto_encode') else 'OFF'}</code> | "
+        f"Notifications: <code>{'ON' if us.get('notify_pref', True) else 'OFF'}</code>\n\n"
+        "<i>Reframe = reference frames (Pass uses preset default and is best for compatibility; 4/8/16 compress slightly better but are slower).</i>"
     )
 
 
@@ -89,6 +100,18 @@ def register_settings_handlers(app: Client) -> None:
             us = (await db.update_user_settings(user.id, {"default_preset": parts[2]}))["user_settings"]
         elif action == "res":
             us = (await db.update_user_settings(user.id, {"default_resolution": parts[2]}))["user_settings"]
+        elif action == "arcycle":
+            cur = normalize_aspect_ratio(us.get("aspect_ratio"))
+            nxt = "16:9" if cur == "source" else "source"
+            us = (await db.update_user_settings(user.id, {"aspect_ratio": nxt}))["user_settings"]
+        elif action == "rfcycle":
+            cur = normalize_reframe(us.get("reframe"))
+            idx = REFRAME_OPTIONS.index(cur) if cur in REFRAME_OPTIONS else 0
+            nxt = REFRAME_OPTIONS[(idx + 1) % len(REFRAME_OPTIONS)]
+            us = (await db.update_user_settings(user.id, {"reframe": nxt}))["user_settings"]
+        elif action == "rfinfo":
+            await query.answer(REFRAME_ALERT_TEXT, show_alert=True)
+            return
         elif action == "ac":
             us = (await db.update_user_settings(user.id, {"default_audio_codec": parts[2]}))["user_settings"]
         elif action == "chcycle":
@@ -109,6 +132,20 @@ def register_settings_handlers(app: Client) -> None:
             wm = dict(us.get("watermark_pref") or {})
             wm["enabled"] = not bool(wm.get("enabled", False))
             us = (await db.update_user_settings(user.id, {"watermark_pref": wm}))["user_settings"]
+        elif action == "delthumb":
+            us = (await db.update_user_settings(user.id, {"custom_thumb_file_id": ""}))["user_settings"]
+            await query.answer("Custom thumbnail cleared ✓")
+        elif action == "viewthumb":
+            fid = str(us.get("custom_thumb_file_id") or "").strip()
+            if not fid:
+                await query.answer("No saved custom thumbnail.", show_alert=True)
+                return
+            await query.answer()
+            try:
+                await query.message.reply_photo(fid, caption="🖼️ <b>Your Saved Default Thumbnail</b>")
+            except Exception:
+                await query.message.reply_document(fid, caption="🖼️ <b>Your Saved Default Thumbnail</b>")
+            return
         elif action == "reset":
             us = (await db.reset_user_settings(user.id))["user_settings"]
             await query.answer("🔄 Settings reset to defaults.", show_alert=True)
@@ -120,6 +157,18 @@ def register_settings_handlers(app: Client) -> None:
             return
         elif action == "ask":
             field = parts[2]
+            if field == "thumb":
+                await set_awaiting_input(
+                    user.id,
+                    query.message.chat.id,
+                    {"kind": "uset_thumb", "msg_id": query.message.id},
+                )
+                await query.answer()
+                await query.message.reply_text(
+                    "🖼️ Send the photo or image document (PNG/JPG) to save as your default thumbnail: (or /cancel_input)",
+                    reply_markup=prompt_reply_markup(query.message),
+                )
+                return
             v_codec = normalize_video_codec(us.get("default_codec", "libx264"))
             max_crf = 63 if v_codec in AV1_CODECS else 51
             sample_crf = DEFAULT_AV1_CRF if v_codec in AV1_CODECS else 21

@@ -30,7 +30,9 @@ from handlers.state import (
     get_awaiting_input,
     get_configuring_session,
     render_encoding_view,
+    set_awaiting_input,
 )
+from handlers.thumbnail import extract_image_file_id
 from keyboards.admin import (
     admin_encoding_keyboard,
     admin_fsub_keyboard,
@@ -41,7 +43,8 @@ from keyboards.admin import (
 from keyboards.groups import group_settings_keyboard
 from keyboards.settings import user_settings_keyboard
 from services.cleanup import get_job_workspace
-from services.ffmpeg import AV1_CODECS, normalize_video_codec
+from services.ffmpeg import AV1_CODECS, normalize_video_codec, resolve_output_filename
+from utils.formatting import escape_html, safe_edit_text
 from utils.validators import (
     is_supported_image_filename,
     is_supported_subtitle_filename,
@@ -130,6 +133,74 @@ def register_input_router(app: Client) -> None:
         if state and state.get("kind") == "uset" and state.get("field") == "crf":
             await clear_awaiting_input(uid, chat_id)
         await message.reply_text(f"✅ Default CRF saved as <b>{val}</b>!")
+
+    @app.on_message(filters.command("rename"), group=0)
+    async def cmd_rename(client: Client, message: Message) -> None:
+        if not message.from_user or message.from_user.is_bot:
+            return
+        args = message.text.split(maxsplit=1) if message.text else []
+        raw_name = args[1].strip() if len(args) > 1 else ""
+        if not raw_name:
+            await message.reply_text(
+                "📝 Usage:\n"
+                "• Reply to a video with <code>/rename New Movie Title</code>\n"
+                "• Or run <code>/rename New Movie Title</code> while configuring an encode job."
+            )
+            return
+
+        uid = message.from_user.id
+        chat_id = message.chat.id
+        state = await get_awaiting_input(uid, chat_id)
+        is_clear = raw_name.lower() in {"clear", "reset", "auto", "default"}
+        clean_val = "" if is_clear else raw_name[:120]
+
+        if state and state.get("kind") == "enc" and state.get("field") == "custom_filename":
+            job_id = state["job_id"]
+            job = await db.get_job(job_id)
+            if not job or not get_configuring_session(job_id):
+                await clear_awaiting_input(uid, chat_id)
+                await message.reply_text("⚠️ Encoding session expired.")
+                return
+            settings = copy.deepcopy(job.get("encoding_settings") or {})
+            settings["custom_filename"] = clean_val
+            await db.update_job(job_id, {"encoding_settings": settings})
+            await clear_awaiting_input(uid, chat_id)
+            out_fmt = str(settings.get("output_format", "mp4")).lower()
+            out_name = resolve_output_filename(clean_val, job.get("file_name", "video"), out_fmt)
+            await message.reply_text(f"✅ Output filename set to <code>{escape_html(out_name)}</code>!")
+            await _refresh_job_menu(client, chat_id, state.get("msg_id"), job_id, state.get("view", "main"))
+            return
+
+        for jid in reversed(list(CONFIGURING_SESSIONS.keys())):
+            job = await db.get_job(jid)
+            if job and job.get("user_id") == uid and job.get("chat_id") == chat_id and job.get("status") == "configuring":
+                settings = copy.deepcopy(job.get("encoding_settings") or {})
+                settings["custom_filename"] = clean_val
+                await db.update_job(jid, {"encoding_settings": settings})
+                out_fmt = str(settings.get("output_format", "mp4")).lower()
+                out_name = resolve_output_filename(clean_val, job.get("file_name", "video"), out_fmt)
+                await message.reply_text(
+                    f"✅ Job <code>{jid}</code> output filename set to <code>{escape_html(out_name)}</code>!"
+                )
+                return
+
+        if message.reply_to_message:
+            from handlers.download import initiate_telegram_media_flow
+
+            await initiate_telegram_media_flow(
+                client,
+                message,
+                message.reply_to_message,
+                command_name="encode",
+                initial_view="main",
+                initial_custom_filename=clean_val,
+            )
+            return
+
+        await message.reply_text(
+            "↩️ Reply to a video/document with <code>/rename New Filename</code>, "
+            "or tap <b>📝 Rename</b> inside the encoding menu."
+        )
 
     @app.on_message(~filters.regex(r"^/"), group=1)
     async def route_awaited_input(client: Client, message: Message) -> None:
@@ -230,6 +301,47 @@ def register_input_router(app: Client) -> None:
             await _refresh_job_menu(client, message.chat.id, state.get("msg_id"), job_id, "watermark")
             return
 
+        if kind == "uset_thumb":
+            fid = extract_image_file_id(message)
+            if not fid:
+                await message.reply_text("❌ Please send a PNG/JPG photo or image document, or /cancel_input.")
+                return
+            await clear_awaiting_input(message.from_user.id, message.chat.id)
+            doc = await db.update_user_settings(message.from_user.id, {"custom_thumb_file_id": fid})
+            await message.reply_text("🖼️ <b>Custom default thumbnail saved!</b>")
+            if state.get("msg_id"):
+                try:
+                    await client.edit_message_text(
+                        message.chat.id,
+                        state["msg_id"],
+                        _format_user_settings_text(doc["user_settings"]),
+                        reply_markup=user_settings_keyboard(doc["user_settings"]),
+                    )
+                except Exception:
+                    pass
+            return
+
+        if kind == "job_thumb":
+            if not extract_image_file_id(message):
+                await message.reply_text("❌ Please send a PNG/JPG photo or image document, or /cancel_input.")
+                return
+            job_id = state["job_id"]
+            if not get_configuring_session(job_id):
+                await clear_awaiting_input(message.from_user.id, message.chat.id)
+                await message.reply_text("⚠️ Encoding session expired.")
+                return
+            thumb_path = os.path.join(get_job_workspace(job_id), "custom_thumb.jpg")
+            await client.download_media(message, file_name=thumb_path)
+            job = await db.get_job(job_id)
+            settings = copy.deepcopy(job.get("encoding_settings") or {})
+            settings["custom_thumb_path"] = thumb_path
+            settings["thumb_mode"] = "custom"
+            await db.update_job(job_id, {"encoding_settings": settings})
+            await clear_awaiting_input(message.from_user.id, message.chat.id)
+            await message.reply_text("🖼️ Custom thumbnail attached to this job!")
+            await _refresh_job_menu(client, message.chat.id, state.get("msg_id"), job_id, state.get("view", "thumb"))
+            return
+
         if kind == "adm_bc":
             target = state["target"]
             await clear_awaiting_input(message.from_user.id, message.chat.id)
@@ -303,12 +415,59 @@ def register_input_router(app: Client) -> None:
                 except ValueError:
                     await message.reply_text("❌ Font size must be a number.")
                     return
+            elif field == "custom_filename":
+                settings["custom_filename"] = (
+                    "" if text.lower() in {"clear", "reset", "auto", "default"} else text[:120]
+                )
 
             await clear_awaiting_input(message.from_user.id, message.chat.id)
             await db.update_job(job_id, {"encoding_settings": settings})
-            confirm = f"✅ CRF updated to <b>{settings['crf']}</b>!" if field == "crf" else "✅ Updated!"
+            if field == "crf":
+                confirm = f"✅ CRF updated to <b>{settings['crf']}</b>!"
+            elif field == "custom_filename":
+                out_fmt = str(settings.get("output_format", "mp4")).lower()
+                out_name = resolve_output_filename(
+                    settings.get("custom_filename"), job.get("file_name", "video"), out_fmt
+                )
+                confirm = f"✅ Output filename updated to <code>{escape_html(out_name)}</code>!"
+            else:
+                confirm = "✅ Updated!"
             await message.reply_text(confirm)
             await _refresh_job_menu(client, message.chat.id, state.get("msg_id"), job_id, state.get("view", "main"))
+
+        elif kind == "mrg_rename":
+            merge_id = state["merge_id"]
+            draft = MERGE_DRAFTS.get(merge_id)
+            await clear_awaiting_input(message.from_user.id, message.chat.id)
+            if not draft:
+                await message.reply_text("⚠️ Merge session expired.")
+                return
+            is_clear = text.lower() in {"clear", "reset", "auto", "default"}
+            draft["custom_filename"] = "" if is_clear else text[:120]
+            # Restore merge clip collection mode so user can keep sending videos
+            from handlers.state import set_awaiting_input
+
+            await set_awaiting_input(
+                draft["user_id"],
+                draft["chat_id"],
+                {"kind": "merge", "merge_id": merge_id, "msg_id": draft.get("panel_msg_id")},
+                ttl=1800,
+            )
+            fmt = draft.get("output_format", "mp4")
+            out_disp = resolve_output_filename(
+                draft["custom_filename"], f"merged_{merge_id}", fmt, append_encoded_default=False
+            )
+            await message.reply_text(f"✅ Merge output name set to <code>{escape_html(out_disp)}</code>! Send more clips or tap Merge.")
+            if draft.get("panel_msg_id"):
+                try:
+                    await client.edit_message_text(
+                        chat_id=draft["chat_id"],
+                        message_id=draft["panel_msg_id"],
+                        text=_format_merge_text(merge_id, draft),
+                        reply_markup=_merge_keyboard(merge_id, draft),
+                    )
+                except Exception:
+                    pass
 
         elif kind == "wm":
             job_id = state["job_id"]

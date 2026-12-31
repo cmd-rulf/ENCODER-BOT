@@ -10,6 +10,8 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from services.ffmpeg import (
     AV1_CODECS,
+    normalize_aspect_ratio,
+    normalize_reframe,
     normalize_video_codec,
     resolve_standard_preset,
     resolve_svtav1_preset,
@@ -27,12 +29,16 @@ def user_settings_keyboard(us: Dict[str, Any]) -> InlineKeyboardMarkup:
     crf = int(us.get("default_crf", 45 if is_av1 else 23))
     preset = str(us.get("default_preset", "6" if codec == "libsvtav1" else "medium"))
     res = us.get("default_resolution", "original")
+    aspect_disp = "16:9" if normalize_aspect_ratio(us.get("aspect_ratio")) == "16:9" else "Source"
+    rf_val = normalize_reframe(us.get("reframe"))
+    reframe_disp = "Pass" if rf_val == "pass" else rf_val
     acodec = us.get("default_audio_codec", "aac")
     force_sub = bool(us.get("force_subtitle", False))
     rem_meta = bool(us.get("remove_metadata", False))
     auto_enc = bool(us.get("auto_encode", False))
     notify = bool(us.get("notify_pref", True))
     wm_on = bool((us.get("watermark_pref") or {}).get("enabled", False))
+    has_thumb = bool(str(us.get("custom_thumb_file_id") or "").strip())
 
     return InlineKeyboardMarkup(
         [
@@ -103,6 +109,11 @@ def user_settings_keyboard(us: Dict[str, Any]) -> InlineKeyboardMarkup:
                 InlineKeyboardButton(_mark("480p", res == "480p"), callback_data="uset:res:480p"),
             ],
             [
+                InlineKeyboardButton(f"📐 Aspect: {aspect_disp}", callback_data="uset:arcycle"),
+                InlineKeyboardButton(f"🎞️ Reframe: {reframe_disp}", callback_data="uset:rfcycle"),
+                InlineKeyboardButton("❓ Reframe Info", callback_data="uset:rfinfo"),
+            ],
+            [
                 InlineKeyboardButton(_mark("Copy", acodec == "copy"), callback_data="uset:ac:copy"),
                 InlineKeyboardButton(_mark("AAC", acodec == "aac"), callback_data="uset:ac:aac"),
                 InlineKeyboardButton(_mark("OPUS", acodec == "opus"), callback_data="uset:ac:opus"),
@@ -143,6 +154,17 @@ def user_settings_keyboard(us: Dict[str, Any]) -> InlineKeyboardMarkup:
                     callback_data="uset:tog:notify_pref",
                 ),
             ],
+            (
+                [
+                    InlineKeyboardButton("🖼️ Change Thumb", callback_data="uset:ask:thumb"),
+                    InlineKeyboardButton("👁️ View Thumb", callback_data="uset:viewthumb"),
+                    InlineKeyboardButton("🗑️ Del Thumb", callback_data="uset:delthumb"),
+                ]
+                if has_thumb
+                else [
+                    InlineKeyboardButton("🖼️ Set Custom Thumbnail", callback_data="uset:ask:thumb"),
+                ]
+            ),
             [
                 InlineKeyboardButton("🔄 Reset to Defaults", callback_data="uset:reset"),
                 InlineKeyboardButton("🏠 Home", callback_data="menu:start"),

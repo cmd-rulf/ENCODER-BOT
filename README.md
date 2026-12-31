@@ -63,7 +63,7 @@ flowchart LR
   <tr>
     <td width="50%" valign="top">
       <h3>🎬 Video Encoding Engine</h3>
-      H.264 (<code>libx264</code>), H.265 (<code>libx265</code>), and AV1 (<code>libsvtav1</code> with auto <code>libaom-av1</code> / <code>librav1e</code> fallback). Supports MP4/MKV/AVI, CRF (presets + custom), CBR/VBR bitrates, UltraFast–VerySlow presets, 8-bit & true 10-bit, no-upscale resolution scaling, FastStart MP4, HW acceleration (<code>nvenc</code>, <code>qsv</code>, <code>vaapi</code>, incl. AV1) with software fallback, and output size estimation.
+      H.264 (<code>libx264</code>), H.265 (<code>libx265</code>), and AV1 (<code>libsvtav1</code> with auto <code>libaom-av1</code> / <code>librav1e</code> fallback). Supports MP4/MKV/AVI, CRF (presets + custom), CBR/VBR bitrates, UltraFast–VerySlow presets, 8-bit & true 10-bit, no-upscale resolution scaling, Aspect Ratio (<code>Source</code> / <code>16:9</code>), Reframe reference frames (<code>Pass</code> / <code>4</code> / <code>8</code> / <code>16</code>), FastStart MP4, HW acceleration (<code>nvenc</code>, <code>qsv</code>, <code>vaapi</code>, incl. AV1) with software fallback, and output size estimation.
     </td>
     <td width="50%" valign="top">
       <h3>🔊 Audio & <code>/af</code> Track Manager</h3>
@@ -77,7 +77,7 @@ flowchart LR
     </td>
     <td width="50%" valign="top">
       <h3>🏷️ Watermarks & Metadata</h3>
-      Static or moving text and image watermarks with opacity, font size, position, margins, and display time windows—alongside full metadata editing and stripping.
+      Static or moving text and image watermarks with opacity, font size, position, margins, and display time windows—alongside custom output file renaming (<code>/rename</code>, menu button, <code>/ddl url | name</code>), custom upload thumbnails (<code>/setthumb</code>, <code>/viewthumb</code>, <code>/delthumb</code>, and per-job upload), and full metadata editing/stripping.
     </td>
   </tr>
   <tr>

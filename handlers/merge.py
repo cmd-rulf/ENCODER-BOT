@@ -16,13 +16,14 @@ from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMa
 
 from database import db
 from handlers.download import extract_media_descriptor
-from handlers.state import clamp_settings_to_limits, clear_awaiting_input, set_awaiting_input
+from handlers.state import clamp_settings_to_limits, clear_awaiting_input, prompt_reply_markup, set_awaiting_input
 from services.ffmpeg import (
     AV1_CODECS,
     DEFAULT_AV1_CRF,
     DEFAULT_AV1_PRESET,
     default_encoding_settings,
     normalize_video_codec,
+    resolve_output_filename,
 )
 from services.group_auth import check_group_access
 from services.queue import generate_job_id, queue_manager
@@ -119,6 +120,9 @@ def _merge_keyboard(merge_id: str, draft: Dict[str, Any]) -> InlineKeyboardMarku
         if cdc_row:
             rows.append(cdc_row)
 
+    has_rename = bool(str(draft.get("custom_filename") or "").strip())
+    rows.append([InlineKeyboardButton(f"📝 {'✓ ' if has_rename else ''}Rename Output", callback_data=f"mrg:askname:{merge_id}")])
+
     action_row = []
     if len(items) >= 2:
         action_row.append(
@@ -135,6 +139,12 @@ def _format_merge_text(merge_id: str, draft: Dict[str, Any]) -> str:
     mode = draft.get("merge_mode", "fast_copy")
     fmt = draft.get("output_format", "mp4").upper()
     codec = draft.get("video_codec", "libx264")
+    custom_name = str(draft.get("custom_filename") or "").strip()
+    out_disp = (
+        resolve_output_filename(custom_name, f"merged_{merge_id}", fmt.lower(), append_encoded_default=False)
+        if custom_name
+        else f"merged_{merge_id}.{fmt.lower()}"
+    )
     mode_desc = (
         "⚡ Fast Stream Copy (auto-falls back to Re-Encode if streams differ)"
         if mode == "fast_copy"
@@ -144,6 +154,7 @@ def _format_merge_text(merge_id: str, draft: Dict[str, Any]) -> str:
     lines = [
         f"🔗 <b>VIDEO MERGE BUILDER</b> (<code>{merge_id}</code>)\n",
         f"• Clips added: <b>{len(items)} / {max_files}</b> (min 2)",
+        f"• Output Name: <code>{escape_html(out_disp)}</code>",
         f"• Mode: {mode_desc}",
         f"• Output Format: <code>{fmt}</code>",
         "• Send videos/documents or direct HTTP/HTTPS URLs in the order you want to merge them.\n",
@@ -350,6 +361,19 @@ def register_merge_handlers(app: Client) -> None:
         elif action == "vc":
             draft["video_codec"] = parts[3]
             await query.answer(f"Codec: {parts[3]}")
+        elif action == "askname":
+            await set_awaiting_input(
+                draft["user_id"],
+                draft["chat_id"],
+                {"kind": "mrg_rename", "merge_id": merge_id, "msg_id": query.message.id},
+                ttl=300,
+            )
+            await query.answer()
+            await query.message.reply_text(
+                "📝 Send the new output filename for the merged video (or <code>clear</code> to reset, /cancel_input to abort):",
+                reply_markup=prompt_reply_markup(query.message),
+            )
+            return
         elif action == "cancel":
             MERGE_DRAFTS.pop(merge_id, None)
             await clear_awaiting_input(draft["user_id"], draft["chat_id"])
@@ -377,6 +401,8 @@ def register_merge_handlers(app: Client) -> None:
             enc_settings["merge_mode"] = draft["merge_mode"]
             enc_settings["output_format"] = draft["output_format"]
             enc_settings["video_codec"] = draft["video_codec"]
+            if draft.get("custom_filename"):
+                enc_settings["custom_filename"] = draft["custom_filename"]
             if normalize_video_codec(draft["video_codec"]) in AV1_CODECS:
                 if int(enc_settings.get("crf", 23)) <= 30:
                     enc_settings["crf"] = DEFAULT_AV1_CRF

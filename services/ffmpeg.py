@@ -15,7 +15,65 @@ from typing import Any, Dict, List, Optional, Tuple
 from services.cleanup import get_memory_profile
 from services.ffprobe import MediaInfo
 from utils.logger import logger
-from utils.validators import validate_custom_ffmpeg_params, validate_custom_resolution
+from utils.validators import (
+    SUPPORTED_VIDEO_EXTS,
+    sanitize_filename,
+    validate_custom_ffmpeg_params,
+    validate_custom_resolution,
+)
+
+
+REFRAME_OPTIONS = ("pass", "4", "8", "16")
+ASPECT_OPTIONS = ("source", "16:9")
+
+REFRAME_ALERT_TEXT = (
+    "Reframe = reference frames: how many frames the encoder uses to build each frame.\n\n"
+    "• Pass: uses preset default (best).\n"
+    "• 4/8/16: slightly smaller size, slower & may not play on some devices."
+)
+
+
+def normalize_reframe(value: Any) -> str:
+    raw = str(value if value is not None else "pass").strip().lower()
+    return raw if raw in {"4", "8", "16"} else "pass"
+
+
+def normalize_aspect_ratio(value: Any) -> str:
+    raw = str(value if value is not None else "source").strip().lower()
+    return "16:9" if raw == "16:9" else "source"
+
+
+def resolve_output_filename(
+    custom_filename: str | None,
+    fallback_name: str,
+    out_fmt: str,
+    append_encoded_default: bool = True,
+    input_path: str | None = None,
+) -> str:
+    """
+    Computes a sanitized output filename ending in `.<out_fmt>`, preserving dots in
+    release/episode titles while stripping trailing video container extensions.
+    Also guards against colliding with `input_path`.
+    """
+    ext = (out_fmt or "mp4").strip().lstrip(".").lower() or "mp4"
+
+    raw_custom = str(custom_filename or "").strip()
+    if raw_custom and raw_custom.lower() not in {"clear", "reset", "auto", "default"}:
+        clean_custom = sanitize_filename(raw_custom, "video")
+        c_stem, c_ext = os.path.splitext(clean_custom)
+        stem = c_stem if (c_ext.lower() in SUPPORTED_VIDEO_EXTS or c_ext.lower() == f".{ext}") else clean_custom
+        stem = stem[:120].strip(" .") or "video"
+        candidate = f"{stem}.{ext}"
+    else:
+        clean_fb = sanitize_filename(fallback_name, "video")
+        fb_stem = os.path.splitext(clean_fb)[0][:120].strip(" .") or "video"
+        suffix = "_encoded" if append_encoded_default else ""
+        candidate = f"{fb_stem}{suffix}.{ext}"
+
+    if input_path and os.path.basename(input_path).lower() == candidate.lower():
+        base_stem = os.path.splitext(candidate)[0]
+        candidate = f"{base_stem}_encoded.{ext}"
+    return candidate
 
 
 VIDEO_PRESETS = [
@@ -268,12 +326,19 @@ def default_encoding_settings(user_settings: Optional[Dict[str, Any]] = None) ->
         "pix_fmt": "",  # auto based on bit_depth unless overridden
         "resolution": us.get("default_resolution", "original"),
         "custom_resolution": "",
+        "aspect_ratio": normalize_aspect_ratio(us.get("aspect_ratio")),
+        "reframe": normalize_reframe(us.get("reframe")),
         "tune": "",
         "profile": "",
         "level": "",
         "faststart": True,
         "use_hw_accel": False,
         "custom_params": "",
+        "custom_filename": "",
+        # Thumbnail
+        "thumb_mode": "custom" if us.get("custom_thumb_file_id") else "auto",  # auto | custom
+        "custom_thumb_path": "",
+        "custom_thumb_file_id": str(us.get("custom_thumb_file_id") or ""),
         # Audio
         "audio_codec": us.get("default_audio_codec", "aac"),
         "audio_bitrate": us.get("audio_bitrate", "128k"),
@@ -802,6 +867,20 @@ def build_ffmpeg_command(
             extra_tokens = []
             logger.warning("Ignoring unsafe custom FFmpeg params: %s", err)
 
+    # Reframe (reference frames: Pass=preset default, or 4/8/16 for H.264/H.265)
+    reframe = normalize_reframe(settings.get("reframe"))
+    if (
+        not hw_encoder
+        and v_codec in {"libx264", "libx265"}
+        and reframe in {"4", "8", "16"}
+        and "-refs" not in extra_tokens
+    ):
+        cmd.extend(["-refs", reframe])
+
+    # Aspect ratio override (Source = keep input DAR, 16:9 = force 16:9 DAR)
+    if normalize_aspect_ratio(settings.get("aspect_ratio")) == "16:9":
+        cmd.extend(["-aspect", "16:9"])
+
     if not hw_encoder:
         _append_low_memory_flags(
             cmd,
@@ -988,6 +1067,12 @@ def build_merge_reencode_command(
         cmd.extend(["-speed", AV1_AOM_CPU_USED_MAP.get(std_preset, "4"), "-qp", str(min(255, crf * 4))])
     else:
         cmd.extend(["-preset", std_preset, "-crf", str(crf)])
+
+    reframe = normalize_reframe(settings.get("reframe"))
+    if v_codec in {"libx264", "libx265"} and reframe in {"4", "8", "16"}:
+        cmd.extend(["-refs", reframe])
+    if normalize_aspect_ratio(settings.get("aspect_ratio")) == "16:9":
+        cmd.extend(["-aspect", "16:9"])
 
     _append_low_memory_flags(
         cmd,

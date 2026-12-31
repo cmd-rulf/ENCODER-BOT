@@ -63,11 +63,21 @@ def register_direct_download_handlers(app: Client) -> None:
         if len(args) < 2 or not args[1].strip():
             await message.reply_text(
                 "🌐 <b>Direct Download &amp; Encode</b>\n\n"
-                "Usage: <code>/ddl https://example.com/video.mp4</code>"
+                "Usage:\n"
+                "• <code>/ddl https://example.com/video.mp4</code>\n"
+                "• <code>/ddl https://example.com/video.mp4 | Custom Output Name</code>"
             )
             return
 
-        url = args[1].strip()
+        raw_arg = args[1].strip()
+        custom_filename = ""
+        if "|" in raw_arg:
+            url_part, name_part = raw_arg.split("|", 1)
+            url = url_part.strip()
+            custom_filename = name_part.strip()[:120]
+        else:
+            url = raw_arg
+
         ok_ssrf, ssrf_err, _ = await validate_url_ssrf(url)
         if not ok_ssrf:
             await message.reply_text(f"⛔ <b>Invalid or Unsafe URL:</b> {escape_html(ssrf_err)}")
@@ -145,6 +155,7 @@ def register_direct_download_handlers(app: Client) -> None:
                 group_doc=group_doc,
                 job_id=job_id,
                 source_url=url,
+                custom_filename=custom_filename,
             )
 
             user_doc = await db.get_user(user.id)

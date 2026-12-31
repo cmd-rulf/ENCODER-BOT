@@ -56,6 +56,7 @@ async def initiate_telegram_media_flow(
     media_msg: Message,
     command_name: str = "encode",
     initial_view: str = "main",
+    initial_custom_filename: str = "",
 ) -> None:
     if not await check_user_not_banned(command_msg):
         return
@@ -166,6 +167,7 @@ async def initiate_telegram_media_flow(
             source_message=media_msg,
             group_doc=group_doc,
             job_id=job_id,
+            custom_filename=initial_custom_filename,
         )
 
         user_doc = await db.get_user(user.id)

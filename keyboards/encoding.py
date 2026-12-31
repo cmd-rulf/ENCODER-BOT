@@ -13,6 +13,8 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from services.ffmpeg import (
     AV1_CODECS,
     VIDEO_PRESETS,
+    normalize_aspect_ratio,
+    normalize_reframe,
     normalize_video_codec,
     resolve_standard_preset,
     resolve_svtav1_preset,
@@ -135,6 +137,18 @@ def encoding_main_keyboard(
             ]
         )
 
+    # Aspect ratio & Reframe row
+    aspect_disp = "16:9" if normalize_aspect_ratio(settings.get("aspect_ratio")) == "16:9" else "Source"
+    rf_val = normalize_reframe(settings.get("reframe"))
+    reframe_disp = "Pass" if rf_val == "pass" else rf_val
+    rows.append(
+        [
+            InlineKeyboardButton(f"📐 Aspect: {aspect_disp}", callback_data=f"enc:ar:{job_id}"),
+            InlineKeyboardButton(f"🎞️ Reframe: {reframe_disp}", callback_data=f"enc:rf:{job_id}"),
+            InlineKeyboardButton("❓ Reframe Info", callback_data=f"enc:rfinfo:{job_id}"),
+        ]
+    )
+
     # Audio row
     rows.append(
         [
@@ -168,6 +182,16 @@ def encoding_main_keyboard(
                 "🏷️ Metadata" if limits.allow_metadata else "🔒 Metadata",
                 callback_data=f"enc:meta:{job_id}",
             ),
+        ]
+    )
+    has_rename = bool(str(settings.get("custom_filename") or "").strip())
+    has_thumb = settings.get("thumb_mode", "custom") != "auto" and bool(
+        settings.get("custom_thumb_path") or settings.get("custom_thumb_file_id")
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(_mark("📝 Rename", has_rename), callback_data=f"enc:rename:{job_id}"),
+            InlineKeyboardButton(_mark("🖼️ Thumbnail", has_thumb), callback_data=f"enc:thumb:{job_id}"),
         ]
     )
     rows.append(
@@ -518,6 +542,23 @@ def metadata_menu_keyboard(job_id: str, settings: Dict[str, Any]) -> InlineKeybo
             [
                 InlineKeyboardButton("⚙️ Encoder", callback_data=f"meta:ask:{job_id}:encoder"),
                 InlineKeyboardButton("📅 Creation Date", callback_data=f"meta:ask:{job_id}:creation_time"),
+            ],
+            [InlineKeyboardButton("⬅️ Back to Menu", callback_data=f"enc:back:{job_id}")],
+        ]
+    )
+
+
+def thumbnail_menu_keyboard(job_id: str, settings: Dict[str, Any]) -> InlineKeyboardMarkup:
+    mode = settings.get("thumb_mode", "custom")
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(_mark("🖼️ Custom", mode != "auto"), callback_data=f"thb:mode:{job_id}:custom"),
+                InlineKeyboardButton(_mark("🎞️ Auto Frame", mode == "auto"), callback_data=f"thb:mode:{job_id}:auto"),
+            ],
+            [
+                InlineKeyboardButton("📸 Upload Thumbnail", callback_data=f"thb:ask:{job_id}"),
+                InlineKeyboardButton("🗑️ Clear Custom", callback_data=f"thb:clear:{job_id}"),
             ],
             [InlineKeyboardButton("⬅️ Back to Menu", callback_data=f"enc:back:{job_id}")],
         ]

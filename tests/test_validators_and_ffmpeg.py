@@ -746,3 +746,131 @@ async def test_pyro_speed_parallel_upload_and_download(tmp_path, monkeypatch):
     assert b"".join(chunks) == payload
 
 
+def test_reframe_and_aspect_ratio_options():
+    from services.ffmpeg import REFRAME_ALERT_TEXT, normalize_aspect_ratio, normalize_reframe
+
+    # Telegram show_alert popup text must stay within 200 chars
+    assert len(REFRAME_ALERT_TEXT) <= 200
+    assert "Pass" in REFRAME_ALERT_TEXT and "4/8/16" in REFRAME_ALERT_TEXT
+
+    assert normalize_reframe("pass") == "pass"
+    assert normalize_reframe("8") == "8"
+    assert normalize_reframe("99") == "pass"
+    assert normalize_aspect_ratio("source") == "source"
+    assert normalize_aspect_ratio("16:9") == "16:9"
+
+    media = _sample_media()
+    s_default = default_encoding_settings()
+    assert s_default["reframe"] == "pass"
+    assert s_default["aspect_ratio"] == "source"
+
+    cmd_def = build_ffmpeg_command("/tmp/in.mkv", "/tmp/out.mp4", media, s_default)
+    assert "-refs" not in cmd_def
+    assert "-aspect" not in cmd_def
+
+    s_custom = default_encoding_settings({"reframe": "8", "aspect_ratio": "16:9"})
+    cmd_cust = build_ffmpeg_command("/tmp/in.mkv", "/tmp/out.mp4", media, s_custom)
+    assert cmd_cust[cmd_cust.index("-refs") + 1] == "8"
+    assert cmd_cust[cmd_cust.index("-aspect") + 1] == "16:9"
+
+    # Merge re-encode respects reframe and aspect_ratio too
+    cmd_merge = build_merge_reencode_command(
+        ["/tmp/a.mp4", "/tmp/b.mp4"], [media, media], "/tmp/m.mp4", s_custom
+    )
+    assert cmd_merge[cmd_merge.index("-refs") + 1] == "8"
+    assert cmd_merge[cmd_merge.index("-aspect") + 1] == "16:9"
+
+    # Explicit custom -refs is not duplicated
+    s_explicit = dict(s_custom)
+    s_explicit["custom_params"] = "-refs 4"
+    cmd_exp = build_ffmpeg_command("/tmp/in.mkv", "/tmp/out.mp4", media, s_explicit)
+    assert cmd_exp.count("-refs") == 1
+    assert cmd_exp[cmd_exp.index("-refs") + 1] == "4"
+
+    # Keyboard buttons exist and stay within Telegram's 64-byte callback limit
+    limits = EffectiveLimits("free", 1800, 5, 1, 5, ["libx264", "libx265"], ["mp4", "mkv"], ["original", "720p"], 2, True)
+    for kb in (
+        encoding_main_keyboard("a1b2c3d4e5", s_custom, limits),
+        user_settings_keyboard({"reframe": "8", "aspect_ratio": "16:9"}),
+    ):
+        cbs = [btn.callback_data for row in kb.inline_keyboard for btn in row if btn.callback_data]
+        assert any(":ar:" in c or "arcycle" in c for c in cbs)
+        assert any(":rf:" in c or "rfcycle" in c for c in cbs)
+        assert any("rfinfo" in c for c in cbs)
+        for c in cbs:
+            assert len(c.encode("utf-8")) <= 64
+
+
+@pytest.mark.asyncio
+async def test_file_rename_and_thumbnail_adder(tmp_path, monkeypatch):
+    import asyncio
+    import os
+    from keyboards.encoding import thumbnail_menu_keyboard
+    from services.ffmpeg import resolve_output_filename
+    import services.uploader as ul_mod
+
+    # 1. File Rename resolution (preserves release dots, strips video ext, avoids self-overwrite)
+    assert resolve_output_filename("", "My.Movie.mkv", "mp4", True) == "My.Movie_encoded.mp4"
+    assert resolve_output_filename("Loki.S01E01.720p.mkv", "raw.mp4", "mp4", True) == "Loki.S01E01.720p.mp4"
+    assert resolve_output_filename("Episode 05", "raw.mp4", "mkv", True) == "Episode 05.mkv"
+    assert resolve_output_filename("in.mp4", "in.mp4", "mp4", True, input_path="/tmp/in.mp4") == "in_encoded.mp4"
+    assert resolve_output_filename("clear", "raw.mp4", "mp4", True) == "raw_encoded.mp4"
+    assert resolve_output_filename("Merged Final", "merged_123", "mp4", False) == "Merged Final.mp4"
+
+    # 2. Keyboards expose rename & thumbnail buttons within 64-byte callback limit
+    s = default_encoding_settings({"custom_thumb_file_id": "AgAC123"})
+    assert s["thumb_mode"] == "custom"
+    assert s["custom_thumb_file_id"] == "AgAC123"
+    limits = EffectiveLimits("free", 1800, 5, 1, 5, ["libx264"], ["mp4"], ["original"], 2, True)
+    for kb in (
+        encoding_main_keyboard("a1b2c3d4e5", s, limits),
+        thumbnail_menu_keyboard("a1b2c3d4e5", s),
+        user_settings_keyboard({"custom_thumb_file_id": "AgAC123"}),
+    ):
+        for row in kb.inline_keyboard:
+            for btn in row:
+                if btn.callback_data:
+                    assert len(btn.callback_data.encode("utf-8")) <= 64
+
+    # 3. Uploader uses custom_thumb_path (JPEG optimized) instead of video-frame extraction when provided
+    from PIL import Image
+
+    vid_file = tmp_path / "Renamed.Output.mp4"
+    vid_file.write_bytes(b"\x00" * 1024)
+    custom_img = tmp_path / "thumb_in.png"
+    Image.new("RGB", (640, 360), (20, 120, 220)).save(custom_img)
+
+    captured = {}
+
+    async def _no_probe(_):
+        return None
+
+    async def _fail_gen(*args, **kwargs):
+        raise AssertionError("Auto frame generator should not run when custom thumbnail succeeds")
+
+    class _DummyUploadClient:
+        async def send_video(self, **kwargs):
+            captured["thumb_used"] = kwargs.get("thumb")
+            assert captured["thumb_used"] is not None
+            assert os.path.exists(captured["thumb_used"])
+            return type("_Msg", (), {"id": 1})()
+
+    monkeypatch.setattr(ul_mod, "probe_media", _no_probe)
+    monkeypatch.setattr(ul_mod, "generate_thumbnail", _fail_gen)
+
+    await ul_mod.upload_encoded_media(
+        client=_DummyUploadClient(),
+        target_chat_id=12345,
+        reply_to_message_id=None,
+        output_path=str(vid_file),
+        caption="done",
+        job_id="t1",
+        reporter=None,
+        cancel_event=asyncio.Event(),
+        custom_thumb_path=str(custom_img),
+    )
+    assert str(custom_img) in captured["thumb_used"]
+
+
+
+
