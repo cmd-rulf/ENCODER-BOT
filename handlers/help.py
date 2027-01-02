@@ -19,10 +19,12 @@ HELP_OVERVIEW_TEXT = (
     "• /help — This help guide\n"
     "• /encode — Encode replied video or document\n"
     "• /dl — Download &amp; encode replied Telegram media\n"
-    "• /ddl <code>&lt;url&gt;</code> — Download &amp; encode direct HTTP/HTTPS URL\n"
+    "• /ddl <code>&lt;url&gt;</code> — Download &amp; encode direct HTTP/HTTPS URL (supports <code>url | filename</code>)\n"
     "• /batch — Batch process multiple files &amp; URLs\n"
     "• /merge — Merge multiple videos into one file\n"
     "• /af — Interactive audio track rearrangement\n"
+    "• /rename <code>&lt;name&gt;</code> — Rename output file before encoding\n"
+    "• /setthumb · /viewthumb · /delthumb — Custom upload thumbnail manager\n"
     "• /settings — Personal default encoding settings\n"
     "• /status — Server CPU, RAM, Disk &amp; worker status\n"
     "• /speedtest — Run server network speed test\n"
@@ -43,7 +45,11 @@ HELP_TOPICS = {
         "• Codecs: H.264 (<code>libx264</code>), H.265 (<code>libx265</code>) &amp; AV1 (<code>libsvtav1</code>)\n"
         "• Formats: MP4 (FastStart), MKV, AVI\n"
         "• Quality: CRF 18–28 / Custom, CBR, VBR, 8-bit &amp; 10-bit\n"
-        "• Resolutions: Original, 1080p, 720p, 540p, 480p, 360p, Custom WxH (no upscaling)"
+        "• Resolutions: Original, 1080p, 720p, 540p, 480p, 360p, Custom WxH (no upscaling)\n"
+        "• <b>Aspect Ratio:</b> choose <code>Source</code> or force <code>16:9</code> if a video plays stretched/squished.\n"
+        "• <b>Reframe (Reference Frames):</b> how many other frames the encoder can use to help build each frame:\n"
+        "   - <code>Pass</code>: bot doesn't set a value, so the preset's default is used (<i>best to leave on Pass</i>).\n"
+        "   - <code>4 / 8 / 16</code>: slightly better compression, but slower encoding and some devices may have trouble playing it."
     ),
     "audio": (
         "🎧 <b>AUDIO &amp; /af TRACK REARRANGEMENT</b>\n\n"
@@ -59,8 +65,10 @@ HELP_TOPICS = {
         "• Enable <b>Force Subtitle</b> in /settings or the encoding menu to auto-select your preferred language."
     ),
     "wm": (
-        "💧 <b>WATERMARK &amp; METADATA</b>\n\n"
+        "💧 <b>WATERMARK, THUMBNAIL, RENAME &amp; METADATA</b>\n\n"
         "• Add static or moving text/image watermarks with custom opacity, font size, margins, and time windows\n"
+        "• Rename output files via the <b>📝 Rename</b> menu button, <code>/rename &lt;name&gt;</code>, or <code>/ddl url | filename</code>\n"
+        "• Set a persistent default thumbnail via <code>/setthumb</code> (manage with <code>/viewthumb</code>, <code>/delthumb</code>) or per-job via <b>🖼️ Thumbnail</b>\n"
         "• Edit Title, Artist, Album, Comment, Description, Copyright, Encoder, Creation Date, or strip all metadata."
     ),
     "groups": (

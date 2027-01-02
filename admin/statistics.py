@@ -5,9 +5,10 @@ Admin statistics & reports: /stats and adm:stats* callbacks.
 from __future__ import annotations
 
 from pyrogram import Client, filters
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from database import db
+from keyboards.styles import STYLE_PRIMARY, choice_style, styled_button
 from services.cleanup import get_system_metrics
 from utils.formatting import format_bytes, safe_edit_text
 from utils.permissions import has_admin_permission
@@ -17,11 +18,11 @@ def _stats_keyboard(days: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
             [
-                InlineKeyboardButton(f"{'✓ ' if days==1 else ''}Daily (24h)", callback_data="adm:stats:1"),
-                InlineKeyboardButton(f"{'✓ ' if days==7 else ''}Weekly (7d)", callback_data="adm:stats:7"),
-                InlineKeyboardButton(f"{'✓ ' if days==30 else ''}Monthly (30d)", callback_data="adm:stats:30"),
+                styled_button(f"{'✓ ' if days==1 else ''}Daily (24h)", callback_data="adm:stats:1", style=choice_style(days == 1)),
+                styled_button(f"{'✓ ' if days==7 else ''}Weekly (7d)", callback_data="adm:stats:7", style=choice_style(days == 7)),
+                styled_button(f"{'✓ ' if days==30 else ''}Monthly (30d)", callback_data="adm:stats:30", style=choice_style(days == 30)),
             ],
-            [InlineKeyboardButton("⬅️ Back to Admin", callback_data="adm:home")],
+            [styled_button("⬅️ Back to Admin", callback_data="adm:home", style=STYLE_PRIMARY)],
         ]
     )
 

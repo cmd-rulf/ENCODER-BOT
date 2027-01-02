@@ -147,12 +147,31 @@ def register_start_handlers(app: Client) -> None:
         text = await build_mystats_text(user.id, group_doc=group_doc)
         await message.reply_text(text)
 
-    @app.on_callback_query(filters.regex(r"^menu:(start|mystats|status|settings|help)$"))
+    @app.on_callback_query(filters.regex(r"^menu:(start|mystats|status|settings|help|close)$"))
     async def cb_main_menu(client: Client, query: CallbackQuery) -> None:
         if not await check_user_not_banned(query):
             return
         action = query.data.split(":")[1]
         user = query.from_user
+        if action == "close":
+            replied_user = (
+                query.message.reply_to_message.from_user
+                if query.message and query.message.reply_to_message
+                else None
+            )
+            if (
+                replied_user
+                and replied_user.id != user.id
+                and not await is_bot_admin(user.id)
+            ):
+                await query.answer("Only the requester or an admin can close this panel.", show_alert=True)
+                return
+            await query.answer()
+            try:
+                await query.message.delete()
+            except Exception:
+                pass
+            return
         await query.answer()
 
         if action == "start":

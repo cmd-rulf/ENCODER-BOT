@@ -13,9 +13,10 @@ from typing import Optional
 from PIL import Image
 from pyrogram import Client, StopTransmission
 from pyrogram.errors import FloodWait, PeerIdInvalid, UserIsBlocked
-from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import InlineKeyboardMarkup, Message
 
 from config import config
+from keyboards.styles import STYLE_SUCCESS, styled_button
 from services.ffmpeg import generate_thumbnail
 from services.ffprobe import MediaInfo, probe_media
 from services.progress import ProgressReporter, format_transfer_progress
@@ -84,9 +85,12 @@ async def upload_encoded_media(
     cancel_event: asyncio.Event,
     as_document: bool = False,
     max_retries: int = 3,
+    custom_thumb_path: Optional[str] = None,
+    custom_thumb_file_id: Optional[str] = None,
 ) -> Message:
     """
     Uploads the encoded video or document to Telegram with progress reporting and retries.
+    Applies custom job/user thumbnail if provided, otherwise extracts a frame automatically.
     """
     if not os.path.exists(output_path):
         raise FileNotFoundError(f"Output file not found: {output_path}")
@@ -108,14 +112,28 @@ async def upload_encoded_media(
 
     thumb_path: Optional[str] = None
     raw_thumb = output_path + ".thumb.jpg"
+    dl_custom_thumb: Optional[str] = None
     try:
-        generated = await generate_thumbnail(
-            output_path,
-            raw_thumb,
-            duration=(out_media.duration if out_media else 0.0),
-        )
-        if generated:
-            thumb_path = _prepare_jpeg_thumb(generated)
+        if custom_thumb_path and os.path.exists(custom_thumb_path):
+            thumb_path = _prepare_jpeg_thumb(custom_thumb_path)
+        elif custom_thumb_file_id:
+            try:
+                dl_target = output_path + ".userthumb.jpg"
+                got = await client.download_media(custom_thumb_file_id, file_name=dl_target)
+                if got and os.path.exists(got):
+                    dl_custom_thumb = got
+                    thumb_path = _prepare_jpeg_thumb(got)
+            except Exception as exc:
+                logger.debug("Custom thumbnail download fallback to video frame: %s", exc)
+                thumb_path = None
+        if not thumb_path:
+            generated = await generate_thumbnail(
+                output_path,
+                raw_thumb,
+                duration=(out_media.duration if out_media else 0.0),
+            )
+            if generated:
+                thumb_path = _prepare_jpeg_thumb(generated)
     except Exception:
         thumb_path = None
 
@@ -200,7 +218,10 @@ async def upload_encoded_media(
 
         raise RuntimeError(f"Upload failed after {max_retries} attempts: {last_exc}")
     finally:
-        for tp in (raw_thumb, thumb_path):
+        cleanup_thumbs = {raw_thumb, dl_custom_thumb}
+        if thumb_path and thumb_path != custom_thumb_path:
+            cleanup_thumbs.add(thumb_path)
+        for tp in cleanup_thumbs:
             if tp and os.path.exists(tp):
                 try:
                     os.remove(tp)
@@ -219,6 +240,8 @@ async def deliver_to_private_or_fallback(
     reporter: Optional[ProgressReporter],
     cancel_event: asyncio.Event,
     bot_username: str,
+    custom_thumb_path: Optional[str] = None,
+    custom_thumb_file_id: Optional[str] = None,
 ) -> Optional[Message]:
     """
     Attempts private delivery to the requester. If the user hasn't started the bot
@@ -234,6 +257,8 @@ async def deliver_to_private_or_fallback(
             job_id=job_id,
             reporter=reporter,
             cancel_event=cancel_event,
+            custom_thumb_path=custom_thumb_path,
+            custom_thumb_file_id=custom_thumb_file_id,
         )
         await client.send_message(
             chat_id=group_chat_id,
@@ -245,7 +270,7 @@ async def deliver_to_private_or_fallback(
         deep_link = f"https://t.me/{bot_username}?start=help" if bot_username else None
         buttons = []
         if deep_link:
-            buttons.append([InlineKeyboardButton("🤖 Start Bot Privately", url=deep_link)])
+            buttons.append([styled_button("🤖 Start Bot Privately", url=deep_link, style=STYLE_SUCCESS)])
         await client.send_message(
             chat_id=group_chat_id,
             text=(
@@ -265,4 +290,6 @@ async def deliver_to_private_or_fallback(
             job_id=job_id,
             reporter=reporter,
             cancel_event=cancel_event,
+            custom_thumb_path=custom_thumb_path,
+            custom_thumb_file_id=custom_thumb_file_id,
         )

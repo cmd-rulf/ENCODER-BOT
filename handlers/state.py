@@ -21,6 +21,7 @@ from keyboards.encoding import (
     metadata_menu_keyboard,
     presets_keyboard,
     subtitle_menu_keyboard,
+    thumbnail_menu_keyboard,
     watermark_menu_keyboard,
 )
 from services.cleanup import cleanup_job_workspace
@@ -30,7 +31,10 @@ from services.ffmpeg import (
     DEFAULT_AV1_PRESET,
     default_encoding_settings,
     estimate_output_size_bytes,
+    normalize_aspect_ratio,
+    normalize_reframe,
     normalize_video_codec,
+    resolve_output_filename,
     resolve_svtav1_preset,
 )
 from services.ffprobe import MediaInfo
@@ -157,6 +161,7 @@ async def create_configuring_job(
     group_doc: Optional[Dict[str, Any]] = None,
     job_id: Optional[str] = None,
     source_url: str = "",
+    custom_filename: str = "",
 ) -> Dict[str, Any]:
     from services.queue import generate_job_id
 
@@ -180,6 +185,8 @@ async def create_configuring_job(
             enc_settings["crf"] = DEFAULT_AV1_CRF
         if not user_doc and str(enc_settings.get("preset", "medium")) == "medium":
             enc_settings["preset"] = DEFAULT_AV1_PRESET
+    if custom_filename and str(custom_filename).strip():
+        enc_settings["custom_filename"] = str(custom_filename).strip()[:120]
 
     if media.audio_streams:
         enc_settings["audio_track_order"] = [s.audio_order for s in media.audio_streams]
@@ -231,10 +238,29 @@ def format_media_summary(media: MediaInfo, settings: Dict[str, Any]) -> str:
         if rate_mode == "crf"
         else f"{rate_mode.upper()} {settings.get('video_bitrate', '1500k')}"
     )
+    aspect_disp = "16:9" if normalize_aspect_ratio(settings.get("aspect_ratio")) == "16:9" else "Source"
+    rf_val = normalize_reframe(settings.get("reframe"))
+    reframe_disp = "Pass (Default)" if rf_val == "pass" else rf_val
+    out_fmt = str(settings.get("output_format", "mp4")).lower()
+    out_name = resolve_output_filename(
+        custom_filename=settings.get("custom_filename"),
+        fallback_name=media.file_name,
+        out_fmt=out_fmt,
+        append_encoded_default=True,
+    )
+    if settings.get("thumb_mode", "custom") == "auto":
+        thumb_disp = "Auto Frame"
+    elif settings.get("custom_thumb_path"):
+        thumb_disp = "Custom (Job)"
+    elif settings.get("custom_thumb_file_id"):
+        thumb_disp = "Custom (Saved)"
+    else:
+        thumb_disp = "Auto Frame"
 
     return (
         f"🎬 <b>VIDEO ENCODER</b>\n\n"
         f"📄 <b>File:</b> <code>{escape_html(media.file_name)}</code>\n"
+        f"📝 <b>Output Name:</b> <code>{escape_html(out_name)}</code>\n"
         f"📦 <b>Size:</b> {format_bytes(media.file_size)} | "
         f"⏱ <b>Duration:</b> {format_duration(media.duration)}\n"
         f"📐 <b>Resolution:</b> <code>{media.resolution_str}</code> | "
@@ -245,11 +271,14 @@ def format_media_summary(media: MediaInfo, settings: Dict[str, Any]) -> str:
         f"💬 <b>Subtitles:</b> {len(media.subtitle_streams)}\n\n"
         f"⚙️ <b>Selected Configuration:</b>\n"
         f"• Codec: <code>{settings.get('video_codec')}</code> ({settings.get('bit_depth', 8)}-bit) | "
-        f"Format: <code>{str(settings.get('output_format', 'mp4')).upper()}</code>\n"
+        f"Format: <code>{out_fmt.upper()}</code>\n"
         f"• Quality: <code>{qual_str}</code> | Preset: <code>{settings.get('preset')}</code>\n"
-        f"• Resolution: <code>{res_disp}</code> | Audio: <code>{settings.get('audio_codec')}</code>\n"
-        f"• Subtitles: <code>{settings.get('sub_mode')}</code> | "
-        f"Watermark: <code>{'ON' if (settings.get('watermark') or {}).get('enabled') else 'OFF'}</code>\n"
+        f"• Resolution: <code>{res_disp}</code> | Aspect: <code>{aspect_disp}</code> | "
+        f"Reframe: <code>{reframe_disp}</code>\n"
+        f"• Audio: <code>{settings.get('audio_codec')}</code> | "
+        f"Subtitles: <code>{settings.get('sub_mode')}</code> | "
+        f"Watermark: <code>{'ON' if (settings.get('watermark') or {}).get('enabled') else 'OFF'}</code> | "
+        f"Thumb: <code>{thumb_disp}</code>\n"
         f"📉 <b>Estimated Output:</b> ~{est_str}"
     )
 
@@ -369,6 +398,22 @@ async def render_encoding_view(job_id: str, view: str = "main") -> tuple[str, An
                 lines.append(f"• {k.title()}: <code>{escape_html(str(meta[k]))}</code>")
         lines.append("\nTap any field below to edit its value.")
         return "\n".join(lines), metadata_menu_keyboard(job_id, settings)
+
+    if view == "thumb":
+        mode = settings.get("thumb_mode", "custom")
+        if settings.get("custom_thumb_path"):
+            src_desc = "Custom Image (Uploaded for this job)"
+        elif settings.get("custom_thumb_file_id"):
+            src_desc = "Saved Default Thumbnail (/setthumb)"
+        else:
+            src_desc = "None (Auto Video Frame)"
+        text = (
+            "🖼️ <b>THUMBNAIL CONFIGURATION</b>\n\n"
+            f"• Mode: <code>{'Custom' if mode != 'auto' else 'Auto Frame'}</code>\n"
+            f"• Source: <code>{src_desc}</code>\n\n"
+            "Upload an image for this specific encode or save a permanent default with <code>/setthumb</code>."
+        )
+        return text, thumbnail_menu_keyboard(job_id, settings)
 
     return format_media_summary(media, settings), encoding_main_keyboard(
         job_id, settings, limits, is_group=is_group, delivery_mode=delivery_mode

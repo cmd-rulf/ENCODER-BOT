@@ -5,11 +5,12 @@
 from __future__ import annotations
 
 from pyrogram import Client, filters
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from database import db
 from handlers.state import set_awaiting_input
 from keyboards.admin import admin_main_keyboard
+from keyboards.styles import STYLE_DANGER, STYLE_PRIMARY, STYLE_SUCCESS, styled_button, toggle_style
 from services.cleanup import get_system_metrics
 from services.queue import queue_manager
 from utils.formatting import format_duration, safe_edit_reply_markup, safe_edit_text
@@ -75,7 +76,7 @@ async def build_roles_view() -> tuple[str, InlineKeyboardMarkup]:
         if role != "owner":
             rows.append(
                 [
-                    InlineKeyboardButton(
+                    styled_button(
                         f"⚙️ {a['user_id']} ({role})",
                         callback_data=f"adm:role:edit:{a['user_id']}",
                     )
@@ -84,11 +85,11 @@ async def build_roles_view() -> tuple[str, InlineKeyboardMarkup]:
     rows.extend(
         [
             [
-                InlineKeyboardButton("➕ Add Super Admin", callback_data="adm:role:add:super_admin"),
-                InlineKeyboardButton("➕ Add Moderator", callback_data="adm:role:add:moderator"),
+                styled_button("➕ Add Super Admin", callback_data="adm:role:add:super_admin", style=STYLE_SUCCESS),
+                styled_button("➕ Add Moderator", callback_data="adm:role:add:moderator", style=STYLE_SUCCESS),
             ],
-            [InlineKeyboardButton("➖ Remove Admin", callback_data="adm:role:rm")],
-            [InlineKeyboardButton("⬅️ Back to Admin", callback_data="adm:home")],
+            [styled_button("➖ Remove Admin", callback_data="adm:role:rm", style=STYLE_DANGER)],
+            [styled_button("⬅️ Back to Admin", callback_data="adm:home", style=STYLE_PRIMARY)],
         ]
     )
     return "\n".join(lines), InlineKeyboardMarkup(rows)
@@ -103,14 +104,15 @@ def _admin_perm_keyboard(admin_doc: dict) -> InlineKeyboardMarkup:
         pair = items[i : i + 2]
         rows.append(
             [
-                InlineKeyboardButton(
+                styled_button(
                     f"{'🟢' if perms.get(k) else '🔴'} {label}",
                     callback_data=f"adm:rperm:{uid}:{k}",
+                    style=toggle_style(bool(perms.get(k)), STYLE_SUCCESS, None),
                 )
                 for k, label in pair
             ]
         )
-    rows.append([InlineKeyboardButton("⬅️ Back to Roles", callback_data="adm:roles")])
+    rows.append([styled_button("⬅️ Back to Roles", callback_data="adm:roles", style=STYLE_PRIMARY)])
     return InlineKeyboardMarkup(rows)
 
 

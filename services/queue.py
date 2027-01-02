@@ -15,10 +15,11 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from pyrogram import Client
-from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import InlineKeyboardMarkup, Message
 
 from config import config
 from database import db, utcnow
+from keyboards.styles import STYLE_DANGER, styled_button
 from services.cleanup import (
     check_system_resources,
     cleanup_job_workspace,
@@ -38,6 +39,7 @@ from services.encoder import (
     run_encode_job,
     run_merge_job,
 )
+from services.ffmpeg import resolve_output_filename
 from services.ffprobe import MediaInfo, probe_media
 from services.progress import ProgressReporter
 from services.quota import record_job_terminal_usage, release_quota_if_prestart, reserve_quota_for_job
@@ -413,7 +415,7 @@ class JobQueueManager:
         self._active_job_ids.add(job_id)
         work_dir = get_job_workspace(job_id)
         cancel_kb = InlineKeyboardMarkup(
-            [[InlineKeyboardButton("❌ Cancel Job", callback_data=f"job:cancel:{job_id}")]]
+            [[styled_button("❌ Cancel Job", callback_data=f"job:cancel:{job_id}", style=STYLE_DANGER)]]
         )
         reporter = ProgressReporter(
             rt.status_message,
@@ -493,18 +495,23 @@ class JobQueueManager:
                         f"({limits.max_duration_sec}s)."
                     )
                 orig_size = total_orig_size
-                media_name = job.get("file_name") or f"merged_{job_id}.{out_fmt}"
-                stem = os.path.splitext(sanitize_filename(media_name, "merged"))[0]
-                output_path = os.path.join(work_dir, f"{stem}.{out_fmt}")
+                fallback_name = job.get("file_name") or f"merged_{job_id}.{out_fmt}"
+                out_name = resolve_output_filename(
+                    custom_filename=enc_settings.get("custom_filename"),
+                    fallback_name=fallback_name,
+                    out_fmt=out_fmt,
+                    append_encoded_default=False,
+                )
+                output_path = os.path.join(work_dir, out_name)
                 media = MediaInfo(
                     file_path=output_path,
-                    file_name=media_name,
+                    file_name=out_name,
                     file_size=orig_size,
                     format_name=out_fmt,
                     duration=total_dur,
                     bitrate=0,
                 )
-                await db.update_job(job_id, {"file_name": media_name, "file_size": orig_size})
+                await db.update_job(job_id, {"file_name": out_name, "file_size": orig_size})
                 await db.update_job(job_id, {"status": "encoding"})
                 await reporter.update(f"🔗 Merging {len(merge_paths)} clips for job <code>{job_id}</code>...", force=True)
 
@@ -578,8 +585,14 @@ class JobQueueManager:
                 await db.update_job(job_id, {"status": "encoding"})
                 await reporter.update(f"⚙️ Preparing FFmpeg for job <code>{job_id}</code>...", force=True)
 
-                stem = os.path.splitext(sanitize_filename(media.file_name, "video"))[0]
-                output_path = os.path.join(work_dir, f"{stem}_encoded.{out_fmt}")
+                out_name = resolve_output_filename(
+                    custom_filename=enc_settings.get("custom_filename"),
+                    fallback_name=media.file_name,
+                    out_fmt=out_fmt,
+                    append_encoded_default=True,
+                    input_path=input_path,
+                )
+                output_path = os.path.join(work_dir, out_name)
 
                 assert self._ffmpeg_semaphore is not None
                 async with self._ffmpeg_semaphore:
@@ -615,6 +628,18 @@ class JobQueueManager:
             )
 
             delivery_mode = job.get("delivery_mode", "chat")
+            thumb_mode = enc_settings.get("thumb_mode", "custom")
+            job_thumb_path = None
+            job_thumb_fid = None
+            if thumb_mode != "auto":
+                cand_path = str(enc_settings.get("custom_thumb_path") or "").strip()
+                if cand_path and os.path.exists(cand_path):
+                    job_thumb_path = cand_path
+                else:
+                    job_thumb_fid = str(enc_settings.get("custom_thumb_file_id") or "").strip() or None
+                    if not job_thumb_fid:
+                        u_doc = await db.get_user(job["user_id"])
+                        job_thumb_fid = str(((u_doc or {}).get("user_settings") or {}).get("custom_thumb_file_id") or "").strip() or None
 
             if job.get("group_id") and delivery_mode == "private":
                 await deliver_to_private_or_fallback(
@@ -628,6 +653,8 @@ class JobQueueManager:
                     reporter=reporter,
                     cancel_event=rt.cancel_event,
                     bot_username=config.BOT_USERNAME,
+                    custom_thumb_path=job_thumb_path,
+                    custom_thumb_file_id=job_thumb_fid,
                 )
             else:
                 await upload_encoded_media(
@@ -639,6 +666,8 @@ class JobQueueManager:
                     job_id=job_id,
                     reporter=reporter,
                     cancel_event=rt.cancel_event,
+                    custom_thumb_path=job_thumb_path,
+                    custom_thumb_file_id=job_thumb_fid,
                 )
 
             # 5. Update stats & completion

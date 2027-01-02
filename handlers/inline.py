@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from pyrogram import Client
 from pyrogram.types import (
-    InlineKeyboardButton,
     InlineKeyboardMarkup,
     InlineQuery,
     InlineQueryResultArticle,
@@ -17,6 +16,7 @@ from pyrogram.types import (
 
 from config import config
 from database import db
+from keyboards.styles import STYLE_PRIMARY, styled_button
 from utils.permissions import is_bot_admin
 
 
@@ -46,7 +46,7 @@ def register_inline_handlers(app: Client) -> None:
 
         pm_markup = (
             InlineKeyboardMarkup(
-                [[InlineKeyboardButton("🤖 Open Video Encoder Bot", url=f"https://t.me/{bot_uname}?start=inline")]]
+                [[styled_button("🤖 Open Video Encoder Bot", url=f"https://t.me/{bot_uname}?start=inline", style=STYLE_PRIMARY)]]
             )
             if bot_uname
             else None

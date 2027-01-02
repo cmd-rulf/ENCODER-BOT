@@ -5,10 +5,11 @@ Admin premium membership management (adm:prem*).
 from __future__ import annotations
 
 from pyrogram import Client, filters
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup
 
 from database import db
 from handlers.state import prompt_reply_markup, set_awaiting_input
+from keyboards.styles import STYLE_DANGER, STYLE_PRIMARY, STYLE_SUCCESS, styled_button
 from utils.formatting import escape_html, format_datetime, safe_edit_text
 from utils.permissions import has_admin_permission
 
@@ -33,10 +34,10 @@ def register_admin_premium(app: Client) -> None:
         kb = InlineKeyboardMarkup(
             [
                 [
-                    InlineKeyboardButton("➕ Grant / Extend Premium", callback_data="adm:prem:add"),
-                    InlineKeyboardButton("➖ Remove Premium", callback_data="adm:prem:rm"),
+                    styled_button("➕ Grant / Extend Premium", callback_data="adm:prem:add", style=STYLE_SUCCESS),
+                    styled_button("➖ Remove Premium", callback_data="adm:prem:rm", style=STYLE_DANGER),
                 ],
-                [InlineKeyboardButton("⬅️ Back to Admin", callback_data="adm:home")],
+                [styled_button("⬅️ Back to Admin", callback_data="adm:home", style=STYLE_PRIMARY)],
             ]
         )
         await query.answer()

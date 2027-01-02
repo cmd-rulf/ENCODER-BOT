@@ -5,11 +5,12 @@ Force subscription channel management: /forcesub and adm:fsub* callbacks.
 from __future__ import annotations
 
 from pyrogram import Client, filters
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from database import db
 from handlers.state import prompt_reply_markup, set_awaiting_input
 from keyboards.admin import admin_fsub_keyboard
+from keyboards.styles import STYLE_PRIMARY, styled_button
 from utils.formatting import escape_html, safe_edit_text
 from utils.permissions import has_admin_permission
 
@@ -95,7 +96,7 @@ def register_admin_channels(app: Client) -> None:
             await safe_edit_text(
                 query.message,
                 "\n".join(lines),
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Back", callback_data="adm:fsub")]]),
+                reply_markup=InlineKeyboardMarkup([[styled_button("⬅️ Back", callback_data="adm:fsub", style=STYLE_PRIMARY)]]),
                 disable_web_page_preview=True,
             )
             return

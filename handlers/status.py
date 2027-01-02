@@ -15,6 +15,7 @@ from handlers.state import (
     cleanup_cancelled_configuring_job,
     pop_configuring_session,
 )
+from keyboards.styles import STYLE_DANGER, STYLE_PRIMARY, styled_button
 from services.cleanup import get_system_metrics
 from services.ffmpeg import detect_hardware_encoders, is_ffmpeg_available
 from services.queue import queue_manager
@@ -89,7 +90,7 @@ async def build_queue_view(viewer_id: int, viewer_is_admin: bool) -> tuple[str, 
                 )
                 if (mine or viewer_is_admin) and len(buttons) < 6:
                     buttons.append(
-                        [InlineKeyboardButton(f"❌ Cancel {jid}", callback_data=f"job:cancel:{jid}")]
+                        [styled_button(f"❌ Cancel {jid}", callback_data=f"job:cancel:{jid}", style=STYLE_DANGER)]
                     )
         if pending:
             lines.append("\n<b>Pending Jobs:</b>")
@@ -105,7 +106,7 @@ async def build_queue_view(viewer_id: int, viewer_is_admin: bool) -> tuple[str, 
                 )
                 if (mine or viewer_is_admin) and len(buttons) < 6:
                     buttons.append(
-                        [InlineKeyboardButton(f"❌ Cancel {jid}", callback_data=f"job:cancel:{jid}")]
+                        [styled_button(f"❌ Cancel {jid}", callback_data=f"job:cancel:{jid}", style=STYLE_DANGER)]
                     )
         if user_inspects:
             lines.append("\n<b>Inspecting / Downloading:</b>")
@@ -118,7 +119,7 @@ async def build_queue_view(viewer_id: int, viewer_is_admin: bool) -> tuple[str, 
                 )
                 if len(buttons) < 6:
                     buttons.append(
-                        [InlineKeyboardButton(f"❌ Cancel {jid}", callback_data=f"queue:cancelinsp:{jid}")]
+                        [styled_button(f"❌ Cancel {jid}", callback_data=f"queue:cancelinsp:{jid}", style=STYLE_DANGER)]
                     )
         if user_configuring:
             lines.append("\n<b>Open Menu Sessions:</b>")
@@ -131,18 +132,18 @@ async def build_queue_view(viewer_id: int, viewer_is_admin: bool) -> tuple[str, 
                 )
                 if len(buttons) < 6:
                     buttons.append(
-                        [InlineKeyboardButton(f"❌ Cancel {jid}", callback_data=f"job:cancel:{jid}")]
+                        [styled_button(f"❌ Cancel {jid}", callback_data=f"job:cancel:{jid}", style=STYLE_DANGER)]
                     )
 
     if cancellable_mine > 0:
         buttons.append(
-            [InlineKeyboardButton("🛑 Cancel All My Tasks", callback_data=f"queue:cancelmine:{viewer_id}")]
+            [styled_button("🛑 Cancel All My Tasks", callback_data=f"queue:cancelmine:{viewer_id}", style=STYLE_DANGER)]
         )
     if viewer_is_admin and (active or pending or user_inspects or user_configuring):
         buttons.append(
-            [InlineKeyboardButton("🛑 Cancel All Queue (Admin)", callback_data="queue:cancelall")]
+            [styled_button("🛑 Cancel All Queue (Admin)", callback_data="queue:cancelall", style=STYLE_DANGER)]
         )
-    buttons.append([InlineKeyboardButton("🔄 Refresh", callback_data="queue:refresh")])
+    buttons.append([styled_button("🔄 Refresh", callback_data="queue:refresh", style=STYLE_PRIMARY)])
 
     return "\n".join(lines), InlineKeyboardMarkup(buttons)
 

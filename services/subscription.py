@@ -10,9 +10,10 @@ from typing import Dict, List, Optional, Tuple
 from pyrogram import Client
 from pyrogram.enums import ChatMemberStatus
 from pyrogram.errors import ChatAdminRequired, FloodWait, UserNotParticipant
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from database import db
+from keyboards.styles import STYLE_SUCCESS, styled_button
 from utils.logger import logger
 from utils.permissions import is_bot_admin
 
@@ -82,15 +83,15 @@ def build_force_sub_keyboard(
     missing_channels: List[Dict],
     verify_callback: str = "fsub:verify",
 ) -> InlineKeyboardMarkup:
-    rows: List[List[InlineKeyboardButton]] = []
+    rows = []
     for idx, ch in enumerate(missing_channels, start=1):
         label = ch.get("button_label") or f"JOIN {ch.get('channel_title') or f'CHANNEL {idx}'}"
         url = ch.get("invite_url") or ""
         if not url and isinstance(ch.get("channel_id"), str) and str(ch["channel_id"]).startswith("@"):
             url = f"https://t.me/{str(ch['channel_id']).lstrip('@')}"
         if url:
-            rows.append([InlineKeyboardButton(label[:64], url=url)])
-    rows.append([InlineKeyboardButton("✅ VERIFY SUBSCRIPTION", callback_data=verify_callback)])
+            rows.append([styled_button(label[:64], url=url, style=STYLE_SUCCESS)])
+    rows.append([styled_button("✅ VERIFY SUBSCRIPTION", callback_data=verify_callback, style=STYLE_SUCCESS)])
     return InlineKeyboardMarkup(rows)
 
 

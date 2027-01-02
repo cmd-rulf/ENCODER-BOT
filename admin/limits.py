@@ -5,11 +5,12 @@ Dynamic Free & Premium limits management: /limits and adm:lim:* callbacks.
 from __future__ import annotations
 
 from pyrogram import Client, filters
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from database import db
 from handlers.state import prompt_reply_markup, set_awaiting_input
 from keyboards.admin import admin_limits_keyboard
+from keyboards.styles import STYLE_PRIMARY, STYLE_SUCCESS, choice_style, styled_button, toggle_style
 from utils.formatting import safe_edit_text
 from utils.permissions import has_admin_permission
 
@@ -65,16 +66,18 @@ def _free_functions_keyboard(s: dict) -> InlineKeyboardMarkup:
     rows = []
     for i in range(0, len(FREE_FUNCTION_FLAGS), 2):
         pair = FREE_FUNCTION_FLAGS[i : i + 2]
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    f"{'🟢' if s.get(key, key not in {'free_allow_advanced', 'free_allow_10bit', 'free_allow_custom_res'}) else '🔴'} {label}",
+        row = []
+        for key, label in pair:
+            enabled = bool(s.get(key, key not in {"free_allow_advanced", "free_allow_10bit", "free_allow_custom_res"}))
+            row.append(
+                styled_button(
+                    f"{'🟢' if enabled else '🔴'} {label}",
                     callback_data=f"adm:lim:tfn:{key}",
+                    style=toggle_style(enabled, STYLE_SUCCESS, None),
                 )
-                for key, label in pair
-            ]
-        )
-    rows.append([InlineKeyboardButton("⬅️ Back to Limits", callback_data="adm:lim")])
+            )
+        rows.append(row)
+    rows.append([styled_button("⬅️ Back to Limits", callback_data="adm:lim", style=STYLE_PRIMARY)])
     return InlineKeyboardMarkup(rows)
 
 
@@ -85,48 +88,56 @@ def _free_options_keyboard(s: dict) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
             [
-                InlineKeyboardButton(
+                styled_button(
                     f"{'✓ ' if 'libx264' in codecs else ''}H.264",
                     callback_data="adm:lim:tcdc:libx264",
+                    style=choice_style("libx264" in codecs),
                 ),
-                InlineKeyboardButton(
+                styled_button(
                     f"{'✓ ' if 'libx265' in codecs else ''}H.265",
                     callback_data="adm:lim:tcdc:libx265",
+                    style=choice_style("libx265" in codecs),
                 ),
-                InlineKeyboardButton(
+                styled_button(
                     f"{'✓ ' if 'libsvtav1' in codecs else ''}AV1",
                     callback_data="adm:lim:tcdc:libsvtav1",
+                    style=choice_style("libsvtav1" in codecs),
                 ),
             ],
             [
-                InlineKeyboardButton(
+                styled_button(
                     f"{'✓ ' if 'mp4' in fmts else ''}MP4",
                     callback_data="adm:lim:tfmt:mp4",
+                    style=choice_style("mp4" in fmts),
                 ),
-                InlineKeyboardButton(
+                styled_button(
                     f"{'✓ ' if 'mkv' in fmts else ''}MKV",
                     callback_data="adm:lim:tfmt:mkv",
+                    style=choice_style("mkv" in fmts),
                 ),
-                InlineKeyboardButton(
+                styled_button(
                     f"{'✓ ' if 'avi' in fmts else ''}AVI",
                     callback_data="adm:lim:tfmt:avi",
+                    style=choice_style("avi" in fmts),
                 ),
             ],
             [
-                InlineKeyboardButton(
+                styled_button(
                     f"{'✓ ' if r in res_list else ''}{r}",
                     callback_data=f"adm:lim:tres:{r}",
+                    style=choice_style(r in res_list),
                 )
                 for r in ["original", "1080p", "720p"]
             ],
             [
-                InlineKeyboardButton(
+                styled_button(
                     f"{'✓ ' if r in res_list else ''}{r}",
                     callback_data=f"adm:lim:tres:{r}",
+                    style=choice_style(r in res_list),
                 )
                 for r in ["540p", "480p", "360p"]
             ],
-            [InlineKeyboardButton("⬅️ Back to Limits", callback_data="adm:lim")],
+            [styled_button("⬅️ Back to Limits", callback_data="adm:lim", style=STYLE_PRIMARY)],
         ]
     )
 

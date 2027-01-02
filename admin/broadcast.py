@@ -10,11 +10,12 @@ from typing import Dict
 
 from pyrogram import Client, filters
 from pyrogram.errors import FloodWait, InputUserDeactivated, PeerIdInvalid, UserIsBlocked
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from database import db
 from handlers.state import prompt_reply_markup, set_awaiting_input
 from keyboards.admin import admin_broadcast_keyboard
+from keyboards.styles import STYLE_DANGER, styled_button
 from utils.formatting import safe_edit_text
 from utils.permissions import has_admin_permission
 
@@ -50,7 +51,7 @@ async def execute_broadcast(
     sent = 0
     failed = 0
     stop_kb = InlineKeyboardMarkup(
-        [[InlineKeyboardButton("🛑 Stop Broadcast", callback_data=f"adm:bc:stop:{bc_id}")]]
+        [[styled_button("🛑 Stop Broadcast", callback_data=f"adm:bc:stop:{bc_id}", style=STYLE_DANGER)]]
     )
     await safe_edit_text(
         status_msg,

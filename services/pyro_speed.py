@@ -389,9 +389,11 @@ async def _fast_get_file(
 
 
 def apply_pyro_speed_patches() -> bool:
-    """Applies high-speed parallel upload (`save_file`) and pipelined download (`get_file`) patches."""
+    """Applies high-speed parallel upload/download patches for legacy Pyrofork;
+    Kurigram natively provides pooled 4-worker `save_file` and 8-window pipelined `get_file`.
+    """
     global _PATCHED
-    if _PATCHED:
+    if _PATCHED or hasattr(pyrogram.Client, "get_session"):
         return False
     SaveFile.save_file = _fast_save_file  # type: ignore[method-assign]
     pyrogram.Client.save_file = _fast_save_file  # type: ignore[method-assign]

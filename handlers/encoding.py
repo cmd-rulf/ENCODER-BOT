@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import copy
 from pyrogram import Client, filters
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup
 
 from database import db
 from handlers.state import (
@@ -18,10 +18,15 @@ from handlers.state import (
     render_encoding_view,
     set_awaiting_input,
 )
+from keyboards.styles import STYLE_DANGER, styled_button
 from services.ffmpeg import (
     AV1_CODECS,
     DEFAULT_AV1_CRF,
     DEFAULT_AV1_PRESET,
+    REFRAME_ALERT_TEXT,
+    REFRAME_OPTIONS,
+    normalize_aspect_ratio,
+    normalize_reframe,
     normalize_video_codec,
     resolve_standard_preset,
 )
@@ -125,6 +130,27 @@ def register_encoding_handlers(app: Client) -> None:
             await query.answer(f"Resolution: {val}")
             await _refresh_menu(query, job_id, "main")
 
+        elif action == "ar":
+            cur = normalize_aspect_ratio(settings.get("aspect_ratio"))
+            nxt = "16:9" if cur == "source" else "source"
+            settings["aspect_ratio"] = nxt
+            await db.update_job(job_id, {"encoding_settings": settings})
+            await query.answer(f"Aspect Ratio: {'16:9' if nxt == '16:9' else 'Source'}")
+            await _refresh_menu(query, job_id, "main")
+
+        elif action == "rf":
+            cur = normalize_reframe(settings.get("reframe"))
+            idx = REFRAME_OPTIONS.index(cur) if cur in REFRAME_OPTIONS else 0
+            nxt = REFRAME_OPTIONS[(idx + 1) % len(REFRAME_OPTIONS)]
+            settings["reframe"] = nxt
+            await db.update_job(job_id, {"encoding_settings": settings})
+            note = "Pass (preset default - recommended)" if nxt == "pass" else f"{nxt} (slower; preset default is Pass)"
+            await query.answer(f"Reframe: {note}")
+            await _refresh_menu(query, job_id, "main")
+
+        elif action == "rfinfo":
+            await query.answer(REFRAME_ALERT_TEXT, show_alert=True)
+
         elif action == "ac":
             settings["audio_codec"] = parts[3]
             await db.update_job(job_id, {"encoding_settings": settings})
@@ -168,6 +194,21 @@ def register_encoding_handlers(app: Client) -> None:
                 return
             await query.answer()
             await _refresh_menu(query, job_id, "metadata")
+        elif action == "thumb":
+            await query.answer()
+            await _refresh_menu(query, job_id, "thumb")
+        elif action == "rename":
+            await set_awaiting_input(
+                query.from_user.id,
+                query.message.chat.id,
+                {"kind": "enc", "job_id": job_id, "field": "custom_filename", "msg_id": query.message.id, "view": "main"},
+            )
+            await query.answer()
+            await query.message.reply_text(
+                "📝 Send the new output filename (e.g. <code>Movie 2026 1080p</code> — extension matches your selected format automatically).\n"
+                "Send <code>clear</code> to reset or /cancel_input to abort:",
+                reply_markup=prompt_reply_markup(query.message),
+            )
         elif action == "back":
             await query.answer()
             await _refresh_menu(query, job_id, "main")
@@ -250,7 +291,7 @@ def register_encoding_handlers(app: Client) -> None:
                 f"📍 <b>Position:</b> #{pos}\n"
                 f"📄 <b>File:</b> <code>{escape_html(job.get('file_name'))}</code>",
                 reply_markup=InlineKeyboardMarkup(
-                    [[InlineKeyboardButton("❌ Cancel Job", callback_data=f"job:cancel:{job_id}")]]
+                    [[styled_button("❌ Cancel Job", callback_data=f"job:cancel:{job_id}", style=STYLE_DANGER)]]
                 ),
             )
 

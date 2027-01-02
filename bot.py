@@ -11,7 +11,7 @@ import sys
 # Limit glibc heap arenas before importing native extensions / launching FFmpeg
 os.environ.setdefault("MALLOC_ARENA_MAX", "2")
 
-# Activate C/Rust MTProto crypto acceleration before importing Pyrogram/Pyrofork
+# Activate C/Rust MTProto crypto acceleration before importing Pyrogram/Kurigram
 from utils.crypto_accel import ensure_tgcrypto_accelerated  # noqa: E402
 
 _CRYPTO_BACKEND = ensure_tgcrypto_accelerated()
@@ -59,6 +59,7 @@ from handlers.speedtest import register_speedtest_handlers
 from handlers.start import register_start_handlers
 from handlers.status import register_status_handlers
 from handlers.subtitles import register_subtitle_handlers
+from handlers.thumbnail import register_thumbnail_handlers
 from handlers.watermark import register_watermark_handlers
 from services.cleanup import cleanup_stale_temp_dirs, get_memory_profile
 from services.ffmpeg import detect_hardware_encoders, is_ffmpeg_available
@@ -84,7 +85,6 @@ def create_bot_client() -> Client:
         sleep_threshold=max(10, config.PYROFORK_SLEEP_THRESHOLD),
         ipv6=config.PYROFORK_IPV6,
         max_message_cache_size=250,
-        max_business_user_connection_cache_size=100,
     )
 
 
@@ -104,6 +104,7 @@ def register_all_handlers(app: Client) -> None:
     register_audio_handlers(app)
     register_subtitle_handlers(app)
     register_watermark_handlers(app)
+    register_thumbnail_handlers(app)
     register_metadata_handlers(app)
     register_group_handlers(app)
     register_inline_handlers(app)
@@ -131,6 +132,10 @@ async def _set_commands(app: Client) -> None:
         BotCommand("merge", "Merge multiple videos into one file"),
         BotCommand("af", "Rearrange & select audio tracks"),
         BotCommand("crf", "Set custom CRF value (e.g. /crf 45)"),
+        BotCommand("rename", "Rename output video file"),
+        BotCommand("setthumb", "Save default upload thumbnail"),
+        BotCommand("viewthumb", "Preview saved upload thumbnail"),
+        BotCommand("delthumb", "Remove saved upload thumbnail"),
         BotCommand("settings", "Personal encoding preferences"),
         BotCommand("mystats", "Daily quota & membership status"),
         BotCommand("status", "Server CPU, RAM, Disk & queue status"),
@@ -168,10 +173,15 @@ async def main() -> None:
     await db.connect()
 
     patched = apply_pyro_speed_patches()
+    transfer_mode = (
+        "patched parallel"
+        if patched
+        else ("native kurigram pipelined" if hasattr(Client, "get_session") else "already active")
+    )
     logger.info(
-        "MTProto crypto backend: %s | Parallel transfer patch: %s",
+        "MTProto crypto backend: %s | Parallel transfer: %s",
         _CRYPTO_BACKEND,
-        "enabled" if patched else "already active",
+        transfer_mode,
     )
 
     app = create_bot_client()

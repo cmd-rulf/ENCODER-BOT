@@ -24,6 +24,8 @@ DEFAULT_USER_SETTINGS: Dict[str, Any] = {
     "default_crf": 23,
     "default_preset": "medium",
     "default_resolution": "original",
+    "aspect_ratio": "source",
+    "reframe": "pass",
     "default_audio_codec": "aac",
     "audio_bitrate": "128k",
     "audio_channels": "stereo",
@@ -32,6 +34,7 @@ DEFAULT_USER_SETTINGS: Dict[str, Any] = {
     "force_subtitle": False,
     "force_sub_hardcode": False,
     "remove_metadata": False,
+    "custom_thumb_file_id": "",
     "watermark_pref": {
         "enabled": False,
         "type": "text",

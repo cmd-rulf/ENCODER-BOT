@@ -1,5 +1,5 @@
-pyrofork>=2.3.45
-tgcrypto-pyrofork>=1.2.7
+kurigram>=2.2.28
+kuricrypt>=0.1.0
 cryptg>=0.4.0
 cryptography>=42.0.0
 motor>=3.6.0

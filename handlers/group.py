@@ -7,11 +7,12 @@ from __future__ import annotations
 
 from pyrogram import Client, filters
 from pyrogram.enums import ChatType
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from database import db
 from handlers.state import prompt_reply_markup, set_awaiting_input
 from keyboards.groups import group_settings_keyboard, unauthorize_confirm_keyboard
+from keyboards.styles import STYLE_PRIMARY, STYLE_SUCCESS, styled_button, toggle_style
 from utils.formatting import escape_html, format_datetime, safe_edit_reply_markup, safe_edit_text
 from utils.permissions import (
     check_user_not_banned,
@@ -251,13 +252,14 @@ def register_group_handlers(app: Client) -> None:
                 on = cmd_name in allowed
                 rows.append(
                     [
-                        InlineKeyboardButton(
+                        styled_button(
                             f"{'🟢' if on else '🔴'} /{cmd_name}",
                             callback_data=f"gset:tcmd:{group_id}:{cmd_name}",
+                            style=toggle_style(on, STYLE_SUCCESS, None),
                         )
                     ]
                 )
-            rows.append([InlineKeyboardButton("⬅️ Back", callback_data=f"gset:back:{group_id}")])
+            rows.append([styled_button("⬅️ Back", callback_data=f"gset:back:{group_id}", style=STYLE_PRIMARY)])
             await query.answer()
             await safe_edit_text(
                 query.message,
@@ -275,14 +277,15 @@ def register_group_handlers(app: Client) -> None:
             grp = await db.update_group_settings(group_id, {"allowed_commands": allowed})
             rows = [
                 [
-                    InlineKeyboardButton(
+                    styled_button(
                         f"{'🟢' if c in allowed else '🔴'} /{c}",
                         callback_data=f"gset:tcmd:{group_id}:{c}",
+                        style=toggle_style(c in allowed, STYLE_SUCCESS, None),
                     )
                 ]
                 for c in ALL_GROUP_COMMANDS
             ]
-            rows.append([InlineKeyboardButton("⬅️ Back", callback_data=f"gset:back:{group_id}")])
+            rows.append([styled_button("⬅️ Back", callback_data=f"gset:back:{group_id}", style=STYLE_PRIMARY)])
             await query.answer("Updated ✓")
             await safe_edit_reply_markup(query.message, InlineKeyboardMarkup(rows))
             return
