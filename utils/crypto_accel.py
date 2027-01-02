@@ -91,12 +91,20 @@ def _install_cryptg_shim() -> Optional[str]:
 
 def ensure_tgcrypto_accelerated() -> str:
     """
-    Ensures `import tgcrypto` resolves to a C-speed implementation before Pyrofork
-    imports `pyrogram.crypto.aes`. Returns backend name: 'tgcrypto', 'cryptg+cryptography', or 'pyaes'.
+    Ensures MTProto crypto runs at native C/Rust speed before importing `pyrogram`.
+    Checks `kuricrypt` (Kurigram's native extension), then `tgcrypto`, then falls back
+    to the `cryptg+cryptography` in-process `tgcrypto` shim, or finally `pyaes`.
     """
     existing = sys.modules.get("tgcrypto")
     if existing is not None:
         return "cryptg+cryptography" if getattr(existing, "__file__", None) is None else "tgcrypto"
+
+    try:
+        import kuricrypt  # type: ignore
+        sys.modules.setdefault("tgcrypto", kuricrypt)
+        return "kuricrypt"
+    except ImportError:
+        pass
 
     try:
         import tgcrypto  # type: ignore  # noqa: F401

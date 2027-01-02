@@ -1,11 +1,11 @@
 {
   "name": "Advanced Telegram Video Encoder Bot",
-  "description": "Production-ready Telegram video encoder, compressor, and media processing bot powered by Pyrofork, FFmpeg, FFprobe, and MongoDB.",
+  "description": "Production-ready Telegram video encoder, compressor, and media processing bot powered by Kurigram, FFmpeg, FFprobe, and MongoDB.",
   "repository": "https://github.com/your-username/video-encoder-bot",
   "keywords": [
     "telegram",
     "bot",
-    "pyrofork",
+    "kurigram",
     "ffmpeg",
     "video-encoder",
     "mongodb"

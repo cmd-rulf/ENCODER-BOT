@@ -13,9 +13,10 @@ from typing import Optional
 from PIL import Image
 from pyrogram import Client, StopTransmission
 from pyrogram.errors import FloodWait, PeerIdInvalid, UserIsBlocked
-from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import InlineKeyboardMarkup, Message
 
 from config import config
+from keyboards.styles import STYLE_SUCCESS, styled_button
 from services.ffmpeg import generate_thumbnail
 from services.ffprobe import MediaInfo, probe_media
 from services.progress import ProgressReporter, format_transfer_progress
@@ -269,7 +270,7 @@ async def deliver_to_private_or_fallback(
         deep_link = f"https://t.me/{bot_username}?start=help" if bot_username else None
         buttons = []
         if deep_link:
-            buttons.append([InlineKeyboardButton("🤖 Start Bot Privately", url=deep_link)])
+            buttons.append([styled_button("🤖 Start Bot Privately", url=deep_link, style=STYLE_SUCCESS)])
         await client.send_message(
             chat_id=group_chat_id,
             text=(

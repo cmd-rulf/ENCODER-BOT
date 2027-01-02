@@ -17,6 +17,7 @@ from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMa
 from database import db
 from handlers.download import extract_media_descriptor
 from handlers.state import clamp_settings_to_limits, clear_awaiting_input, prompt_reply_markup, set_awaiting_input
+from keyboards.styles import STYLE_DANGER, STYLE_SUCCESS, choice_style, styled_button
 from services.ffmpeg import (
     AV1_CODECS,
     DEFAULT_AV1_CRF,
@@ -63,34 +64,38 @@ def _merge_keyboard(merge_id: str, draft: Dict[str, Any]) -> InlineKeyboardMarku
         label = item.get("file_name") or item.get("url", "Clip")
         rows.append(
             [
-                InlineKeyboardButton(f"#{idx+1} {label[:22]}", callback_data=f"mrg:noop:{merge_id}"),
-                InlineKeyboardButton("⬆️", callback_data=f"mrg:up:{merge_id}:{idx}"),
-                InlineKeyboardButton("⬇️", callback_data=f"mrg:dn:{merge_id}:{idx}"),
-                InlineKeyboardButton("🗑️", callback_data=f"mrg:rm:{merge_id}:{idx}"),
+                styled_button(f"#{idx+1} {label[:22]}", callback_data=f"mrg:noop:{merge_id}"),
+                styled_button("⬆️", callback_data=f"mrg:up:{merge_id}:{idx}"),
+                styled_button("⬇️", callback_data=f"mrg:dn:{merge_id}:{idx}"),
+                styled_button("🗑️", callback_data=f"mrg:rm:{merge_id}:{idx}", style=STYLE_DANGER),
             ]
         )
 
     rows.append(
         [
-            InlineKeyboardButton(
+            styled_button(
                 f"{'✓ ' if mode=='fast_copy' else ''}⚡ Fast Copy",
                 callback_data=f"mrg:mode:{merge_id}:fast_copy",
+                style=choice_style(mode == "fast_copy"),
             ),
-            InlineKeyboardButton(
+            styled_button(
                 f"{'✓ ' if mode=='reencode' else ''}🎬 Re-Encode",
                 callback_data=f"mrg:mode:{merge_id}:reencode",
+                style=choice_style(mode == "reencode"),
             ),
         ]
     )
     rows.append(
         [
-            InlineKeyboardButton(
+            styled_button(
                 f"{'✓ ' if fmt=='mp4' else ''}MP4",
                 callback_data=f"mrg:fmt:{merge_id}:mp4",
+                style=choice_style(fmt == "mp4"),
             ),
-            InlineKeyboardButton(
+            styled_button(
                 f"{'✓ ' if fmt=='mkv' else ''}MKV",
                 callback_data=f"mrg:fmt:{merge_id}:mkv",
+                style=choice_style(fmt == "mkv"),
             ),
         ]
     )
@@ -98,37 +103,40 @@ def _merge_keyboard(merge_id: str, draft: Dict[str, Any]) -> InlineKeyboardMarku
         cdc_row = []
         if "libx264" in allowed_codecs:
             cdc_row.append(
-                InlineKeyboardButton(
+                styled_button(
                     f"{'✓ ' if codec=='libx264' else ''}H.264",
                     callback_data=f"mrg:vc:{merge_id}:libx264",
+                    style=choice_style(codec == "libx264"),
                 )
             )
         if "libx265" in allowed_codecs:
             cdc_row.append(
-                InlineKeyboardButton(
+                styled_button(
                     f"{'✓ ' if codec=='libx265' else ''}H.265",
                     callback_data=f"mrg:vc:{merge_id}:libx265",
+                    style=choice_style(codec == "libx265"),
                 )
             )
         if "libsvtav1" in allowed_codecs:
             cdc_row.append(
-                InlineKeyboardButton(
+                styled_button(
                     f"{'✓ ' if codec=='libsvtav1' else ''}AV1",
                     callback_data=f"mrg:vc:{merge_id}:libsvtav1",
+                    style=choice_style(codec == "libsvtav1"),
                 )
             )
         if cdc_row:
             rows.append(cdc_row)
 
     has_rename = bool(str(draft.get("custom_filename") or "").strip())
-    rows.append([InlineKeyboardButton(f"📝 {'✓ ' if has_rename else ''}Rename Output", callback_data=f"mrg:askname:{merge_id}")])
+    rows.append([styled_button(f"📝 {'✓ ' if has_rename else ''}Rename Output", callback_data=f"mrg:askname:{merge_id}", style=choice_style(has_rename))])
 
     action_row = []
     if len(items) >= 2:
         action_row.append(
-            InlineKeyboardButton(f"▶️ Merge ({len(items)})", callback_data=f"mrg:go:{merge_id}")
+            styled_button(f"▶️ Merge ({len(items)})", callback_data=f"mrg:go:{merge_id}", style=STYLE_SUCCESS)
         )
-    action_row.append(InlineKeyboardButton("🛑 Cancel", callback_data=f"mrg:cancel:{merge_id}"))
+    action_row.append(styled_button("🛑 Cancel", callback_data=f"mrg:cancel:{merge_id}", style=STYLE_DANGER))
     rows.append(action_row)
     return InlineKeyboardMarkup(rows)
 
@@ -448,7 +456,7 @@ def register_merge_handlers(app: Client) -> None:
             await db.create_job(job_doc)
 
             cancel_kb = InlineKeyboardMarkup(
-                [[InlineKeyboardButton("❌ Cancel Job", callback_data=f"job:cancel:{jid}")]]
+                [[styled_button("❌ Cancel Job", callback_data=f"job:cancel:{jid}", style=STYLE_DANGER)]]
             )
             source_key = queue_manager.build_source_key(draft["user_id"], "merge", merge_id)
             ok, res_msg, pos = await queue_manager.enqueue_job(

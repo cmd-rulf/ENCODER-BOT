@@ -12,11 +12,12 @@ from typing import Any, Dict, List
 
 from pyrogram import Client, filters
 from pyrogram.enums import ChatType
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from database import db
 from handlers.download import extract_media_descriptor
 from handlers.state import clamp_settings_to_limits, clear_awaiting_input, set_awaiting_input
+from keyboards.styles import STYLE_DANGER, STYLE_SUCCESS, styled_button
 from services.ffmpeg import default_encoding_settings
 from services.group_auth import check_group_access
 from services.queue import generate_job_id, queue_manager
@@ -51,21 +52,22 @@ def _batch_keyboard(batch_id: str, items: List[Dict[str, Any]]) -> InlineKeyboar
         label = item.get("file_name") or item.get("url", "Item")
         rows.append(
             [
-                InlineKeyboardButton(
+                styled_button(
                     f"❌ Remove #{idx+1}: {label[:28]}",
                     callback_data=f"bat:rm:{batch_id}:{idx}",
+                    style=STYLE_DANGER,
                 )
             ]
         )
     if items:
         rows.append(
             [
-                InlineKeyboardButton(f"▶️ Start Batch ({len(items)})", callback_data=f"bat:go:{batch_id}"),
-                InlineKeyboardButton("🛑 Cancel Batch", callback_data=f"bat:cancel:{batch_id}"),
+                styled_button(f"▶️ Start Batch ({len(items)})", callback_data=f"bat:go:{batch_id}", style=STYLE_SUCCESS),
+                styled_button("🛑 Cancel Batch", callback_data=f"bat:cancel:{batch_id}", style=STYLE_DANGER),
             ]
         )
     else:
-        rows.append([InlineKeyboardButton("🛑 Cancel Batch", callback_data=f"bat:cancel:{batch_id}")])
+        rows.append([styled_button("🛑 Cancel Batch", callback_data=f"bat:cancel:{batch_id}", style=STYLE_DANGER)])
     return InlineKeyboardMarkup(rows)
 
 
@@ -327,7 +329,7 @@ def register_batch_handlers(app: Client) -> None:
                     draft["chat_id"],
                     f"📦 [Batch <code>{batch_id}</code> #{idx}] Job <code>{jid}</code> queued...",
                     reply_markup=InlineKeyboardMarkup(
-                        [[InlineKeyboardButton("❌ Cancel Job", callback_data=f"job:cancel:{jid}")]]
+                        [[styled_button("❌ Cancel Job", callback_data=f"job:cancel:{jid}", style=STYLE_DANGER)]]
                     ),
                 )
                 ok, res_msg, _ = await queue_manager.enqueue_job(

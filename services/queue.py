@@ -15,10 +15,11 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from pyrogram import Client
-from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import InlineKeyboardMarkup, Message
 
 from config import config
 from database import db, utcnow
+from keyboards.styles import STYLE_DANGER, styled_button
 from services.cleanup import (
     check_system_resources,
     cleanup_job_workspace,
@@ -414,7 +415,7 @@ class JobQueueManager:
         self._active_job_ids.add(job_id)
         work_dir = get_job_workspace(job_id)
         cancel_kb = InlineKeyboardMarkup(
-            [[InlineKeyboardButton("❌ Cancel Job", callback_data=f"job:cancel:{job_id}")]]
+            [[styled_button("❌ Cancel Job", callback_data=f"job:cancel:{job_id}", style=STYLE_DANGER)]]
         )
         reporter = ProgressReporter(
             rt.status_message,

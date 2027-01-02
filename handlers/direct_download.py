@@ -8,7 +8,7 @@ import asyncio
 
 from pyrogram import Client, filters
 from pyrogram.enums import ChatType
-from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import InlineKeyboardMarkup, Message
 
 from database import db
 from handlers.state import (
@@ -19,6 +19,7 @@ from handlers.state import (
     register_inspect_cancel,
     render_encoding_view,
 )
+from keyboards.styles import STYLE_DANGER, styled_button
 from services.cleanup import check_system_resources, cleanup_job_workspace, get_job_workspace
 from services.downloader import DownloadCancelledError, DownloadSizeExceededError, download_direct_url
 from services.ffprobe import probe_media
@@ -120,7 +121,7 @@ def register_direct_download_handlers(app: Client) -> None:
         status_msg = await message.reply_text(
             f"🌐 Validating &amp; downloading URL for job <code>{job_id}</code>...",
             reply_markup=InlineKeyboardMarkup(
-                [[InlineKeyboardButton("❌ Cancel", callback_data=f"enc:cancel:{job_id}")]]
+                [[styled_button("❌ Cancel", callback_data=f"enc:cancel:{job_id}", style=STYLE_DANGER)]]
             ),
         )
         reporter = ProgressReporter(status_msg, min_interval=4.5)

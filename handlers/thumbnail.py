@@ -8,7 +8,7 @@ import copy
 from typing import Optional
 
 from pyrogram import Client, filters
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from database import db
 from handlers.state import (
@@ -17,6 +17,7 @@ from handlers.state import (
     render_encoding_view,
     set_awaiting_input,
 )
+from keyboards.styles import STYLE_DANGER, styled_button
 from utils.formatting import safe_edit_text
 from utils.permissions import check_pm_access, check_user_not_banned, verify_callback_owner
 from utils.validators import is_supported_image_filename
@@ -79,7 +80,7 @@ def register_thumbnail_handlers(app: Client) -> None:
                 "Reply to any photo with /setthumb to save one!"
             )
             return
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("🗑️ Delete Thumbnail", callback_data="thbusr:del")]])
+        kb = InlineKeyboardMarkup([[styled_button("🗑️ Delete Thumbnail", callback_data="thbusr:del", style=STYLE_DANGER)]])
         try:
             await message.reply_photo(
                 fid,

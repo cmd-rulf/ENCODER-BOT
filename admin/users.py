@@ -5,11 +5,12 @@ Admin user management: /users and adm:usr:* callbacks.
 from __future__ import annotations
 
 from pyrogram import Client, filters
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from database import db
 from handlers.state import prompt_reply_markup, set_awaiting_input
 from keyboards.admin import admin_user_detail_keyboard, admin_users_keyboard
+from keyboards.styles import STYLE_PRIMARY, styled_button
 from utils.formatting import escape_html, format_bytes, format_datetime, safe_edit_text
 from utils.permissions import has_admin_permission
 
@@ -92,7 +93,7 @@ def register_admin_users(app: Client) -> None:
             users = await db.list_users(filt, skip=page * 10, limit=10)
             rows = [
                 [
-                    InlineKeyboardButton(
+                    styled_button(
                         f"{'🚫' if u.get('banned') else '💎' if u.get('premium_status') else '👤'} "
                         f"{u.get('first_name', 'User')} ({u['user_id']})",
                         callback_data=f"adm:usr:view:{u['user_id']}",
@@ -102,12 +103,12 @@ def register_admin_users(app: Client) -> None:
             ]
             nav = []
             if page > 0:
-                nav.append(InlineKeyboardButton("⬅️ Prev", callback_data=f"adm:usr:{action}:{page-1}"))
+                nav.append(styled_button("⬅️ Prev", callback_data=f"adm:usr:{action}:{page-1}"))
             if len(users) == 10:
-                nav.append(InlineKeyboardButton("Next ➡️", callback_data=f"adm:usr:{action}:{page+1}"))
+                nav.append(styled_button("Next ➡️", callback_data=f"adm:usr:{action}:{page+1}"))
             if nav:
                 rows.append(nav)
-            rows.append([InlineKeyboardButton("⬅️ Back", callback_data="adm:users")])
+            rows.append([styled_button("⬅️ Back", callback_data="adm:users", style=STYLE_PRIMARY)])
             await query.answer()
             await safe_edit_text(
                 query.message,
@@ -213,6 +214,6 @@ def register_admin_users(app: Client) -> None:
                 query.message,
                 "\n".join(lines),
                 reply_markup=InlineKeyboardMarkup(
-                    [[InlineKeyboardButton("⬅️ Back to User", callback_data=f"adm:usr:view:{uid}")]]
+                    [[styled_button("⬅️ Back to User", callback_data=f"adm:usr:view:{uid}", style=STYLE_PRIMARY)]]
                 ),
             )

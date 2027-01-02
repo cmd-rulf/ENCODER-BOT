@@ -560,7 +560,7 @@ def test_crypto_accel_ige_and_ctr_parity():
     from utils.crypto_accel import ensure_tgcrypto_accelerated
 
     backend = ensure_tgcrypto_accelerated()
-    assert backend in {"tgcrypto", "cryptg+cryptography"}
+    assert backend in {"kuricrypt", "tgcrypto", "cryptg+cryptography"}
     import tgcrypto  # type: ignore
 
     key = os.urandom(32)
@@ -870,6 +870,87 @@ async def test_file_rename_and_thumbnail_adder(tmp_path, monkeypatch):
         custom_thumb_path=str(custom_img),
     )
     assert str(custom_img) in captured["thumb_used"]
+
+
+@pytest.mark.asyncio
+async def test_colored_button_styles_and_kurigram_compat(monkeypatch):
+    from pyrogram import raw
+    from pyrogram.enums import ButtonStyle
+    from pyrogram.types import InlineKeyboardMarkup
+
+    from bot import create_bot_client
+    from config import config
+    from handlers.batch import _batch_keyboard
+    from handlers.merge import _merge_keyboard
+    from keyboards.styles import STYLE_DANGER, STYLE_PRIMARY, STYLE_SUCCESS, styled_button
+    from services.subscription import build_force_sub_keyboard
+
+    # 1. Verify styled_button serializes into native MTProto KeyboardButtonStyle (Layer >= 223)
+    kb = InlineKeyboardMarkup(
+        [
+            [
+                styled_button("Go", callback_data="x:go", style=STYLE_SUCCESS),
+                styled_button("Opt", callback_data="x:opt", style=STYLE_PRIMARY),
+                styled_button("Close", callback_data="x:close", style=STYLE_DANGER),
+                styled_button("Plain", callback_data="x:plain"),
+            ]
+        ]
+    )
+    tl_markup = await kb.write(None)
+    tl_buttons = tl_markup.rows[0].buttons
+    assert isinstance(tl_buttons[0].style, raw.types.KeyboardButtonStyle)
+    assert tl_buttons[0].style.bg_success and not tl_buttons[0].style.bg_primary and not tl_buttons[0].style.bg_danger
+    assert tl_buttons[1].style.bg_primary and not tl_buttons[1].style.bg_success and not tl_buttons[1].style.bg_danger
+    assert tl_buttons[2].style.bg_danger and not tl_buttons[2].style.bg_primary and not tl_buttons[2].style.bg_success
+    assert tl_buttons[3].style is None
+
+    # 2. Verify key panels carry expected semantic button colors
+    start_kb = start_keyboard(is_admin=True, bot_username="EncoderTestBot")
+    start_btns = [b for r in start_kb.inline_keyboard for b in r]
+    assert any(b.callback_data == "adm:home" and b.style == ButtonStyle.PRIMARY for b in start_btns)
+    assert any(b.callback_data == "menu:close" and b.style == ButtonStyle.DANGER for b in start_btns)
+
+    limits = EffectiveLimits("free", 1800, 5, 1, 5, ["libx264", "libx265"], ["mp4"], ["original"], 2, True)
+    enc_kb = encoding_main_keyboard("job1234567", default_encoding_settings(), limits)
+    enc_btns = [b for r in enc_kb.inline_keyboard for b in r]
+    assert any(b.callback_data == "enc:start:job1234567" and b.style == ButtonStyle.SUCCESS for b in enc_btns)
+    assert any(b.callback_data == "enc:cancel:job1234567" and b.style == ButtonStyle.DANGER for b in enc_btns)
+    assert any(b.callback_data == "enc:vc:job1234567:libx264" and b.style == ButtonStyle.PRIMARY for b in enc_btns)
+
+    fsub_kb = build_force_sub_keyboard(
+        [{"channel_title": "Updates", "invite_url": "https://t.me/updates_example", "button_label": "Updates Channel"}],
+        verify_callback="fsub:verify:123",
+    )
+    fsub_btns = [b for r in fsub_kb.inline_keyboard for b in r]
+    assert all(b.style == ButtonStyle.SUCCESS for b in fsub_btns)
+
+    batch_kb = _batch_keyboard("bat1", [{"file_name": "ep1.mkv"}])
+    batch_btns = [b for r in batch_kb.inline_keyboard for b in r]
+    assert any(b.callback_data == "bat:go:bat1" and b.style == ButtonStyle.SUCCESS for b in batch_btns)
+    assert any(b.callback_data == "bat:cancel:bat1" and b.style == ButtonStyle.DANGER for b in batch_btns)
+
+    merge_kb = _merge_keyboard("mrg1", {"items": [{"file_name": "a.mp4"}, {"file_name": "b.mp4"}]})
+    merge_btns = [b for r in merge_kb.inline_keyboard for b in r]
+    assert any(b.callback_data == "mrg:go:mrg1" and b.style == ButtonStyle.SUCCESS for b in merge_btns)
+    assert any(b.callback_data == "mrg:cancel:mrg1" and b.style == ButtonStyle.DANGER for b in merge_btns)
+
+    adm_kb = admin_main_keyboard()
+    assert any(b.callback_data == "menu:close" and b.style == ButtonStyle.DANGER for r in adm_kb.inline_keyboard for b in r)
+
+    # 3. Verify Kurigram Client instantiation succeeds cleanly with bot config parameters
+    import dataclasses
+    import bot as bot_mod
+
+    test_cfg = dataclasses.replace(
+        config,
+        API_ID=12345,
+        API_HASH="0123456789abcdef0123456789abcdef",
+        BOT_TOKEN="123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11",
+    )
+    monkeypatch.setattr(bot_mod, "config", test_cfg)
+    client = create_bot_client()
+    assert client.bot_token == "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11"
+
 
 
 

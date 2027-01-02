@@ -10,7 +10,7 @@ from typing import Optional
 
 from pyrogram import Client, filters
 from pyrogram.enums import ChatType
-from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import InlineKeyboardMarkup, Message
 
 from database import db
 from handlers.state import (
@@ -22,6 +22,7 @@ from handlers.state import (
     register_inspect_cancel,
     render_encoding_view,
 )
+from keyboards.styles import STYLE_DANGER, styled_button
 from services.cleanup import check_system_resources, cleanup_job_workspace, get_job_workspace
 from services.downloader import DownloadCancelledError, DownloadSizeExceededError, download_telegram_media
 from services.ffprobe import probe_media
@@ -132,7 +133,7 @@ async def initiate_telegram_media_flow(
     status_msg = await command_msg.reply_text(
         f"⏳ Inspecting media for job <code>{job_id}</code>...",
         reply_markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton("❌ Cancel", callback_data=f"enc:cancel:{job_id}")]]
+            [[styled_button("❌ Cancel", callback_data=f"enc:cancel:{job_id}", style=STYLE_DANGER)]]
         ),
     )
     reporter = ProgressReporter(status_msg, min_interval=4.5)

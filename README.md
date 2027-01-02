@@ -7,7 +7,7 @@
 
 <!-- Tech Stack Badges -->
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![Pyrofork](https://img.shields.io/badge/Pyrofork-MTProto-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](https://telegram.org/)
+[![Kurigram](https://img.shields.io/badge/Kurigram-MTProto-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](https://telegram.org/)
 [![FFmpeg](https://img.shields.io/badge/FFmpeg-H.264%20%7C%20H.265%20%7C%20AV1-007808?style=for-the-badge&logo=ffmpeg&logoColor=white)](https://ffmpeg.org/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-Motor-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
@@ -21,7 +21,7 @@
 
 <p>
   <strong>A production-ready, asynchronous Telegram Video Encoder, Compressor, and Media Processing Bot.</strong><br/>
-  Built with <strong>Python 3.11+</strong>, <strong>Pyrofork</strong>, <strong>FFmpeg / FFprobe</strong>, and <strong>MongoDB (Motor)</strong>.
+  Built with <strong>Python 3.11+</strong>, <strong>Kurigram</strong>, <strong>FFmpeg / FFprobe</strong>, and <strong>MongoDB (Motor)</strong>.
 </p>
 
 <a href="https://heroku.com/deploy?template=https://github.com/LordWader1/encoder-bot">
@@ -144,7 +144,7 @@ flowchart LR
 | Layer | Technologies |
 |---|---|
 | **Core Runtime** | Python 3.11+ (`asyncio` non-blocking architecture) |
-| **Telegram Client** | Pyrofork + TgCrypto-Pyrofork (MTProto API, up to ~2 GB transfers, Inline Mode) |
+| **Telegram Client** | Kurigram + KuriCrypt (MTProto Layer 234, native colored inline buttons, up to ~2 GB transfers, Inline Mode) |
 | **Media Engine** | FFmpeg & FFprobe (non-blocking subprocesses with `-progress pipe:1`) |
 | **Database** | MongoDB & Motor (async connection pooling & atomic quota updates) |
 | **Utilities** | `aiohttp`, `psutil`, `Pillow`, `python-dotenv`, `speedtest-cli` |
@@ -229,8 +229,8 @@ python bot.py
 
 > [!IMPORTANT]
 > **MTProto File Limits & Heroku Dyno Specs:**
-> - **File Size Ceiling:** Pyrofork uses MTProto, supporting transfers up to ~2,000 MiB (~2 GB). The default `1800` MB limit stays safely under this cap.
-> - **Dyno RAM & Low-Memory Mode:** Heroku Eco/Basic dynos have **512 MB RAM** and Standard-2X dynos have **1,024 MB RAM** with ephemeral `/tmp` storage. When `LOW_MEMORY_MODE=auto` (default), the bot automatically reads container cgroup memory limits, caps concurrent FFmpeg jobs (`1` on <=1.5 GB dynos), limits SVT-AV1/x265/x264 lookahead & thread pools (`-threads 1`, `lp=1:lookahead=4`), bounds Pyrofork/MongoDB caches, and trims freed arenas (`MALLOC_ARENA_MAX=2` + `malloc_trim`). For heavy 4K/multi-worker workloads, prefer a VPS or higher-RAM dyno.
+> - **File Size Ceiling:** Kurigram uses MTProto, supporting transfers up to ~2,000 MiB (~2 GB). The default `1800` MB limit stays safely under this cap.
+> - **Dyno RAM & Low-Memory Mode:** Heroku Eco/Basic dynos have **512 MB RAM** and Standard-2X dynos have **1,024 MB RAM** with ephemeral `/tmp` storage. When `LOW_MEMORY_MODE=auto` (default), the bot automatically reads container cgroup memory limits, caps concurrent FFmpeg jobs (`1` on <=1.5 GB dynos), limits SVT-AV1/x265/x264 lookahead & thread pools (`-threads 1`, `lp=1:lookahead=4`), bounds Kurigram/MongoDB caches, and trims freed arenas (`MALLOC_ARENA_MAX=2` + `malloc_trim`). For heavy 4K/multi-worker workloads, prefer a VPS or higher-RAM dyno.
 
 ### Option A: One-Click Deploy to Heroku
 Click the button below to deploy directly using `app.json` (remember to enable the `worker` dyno in the **Resources** tab after deployment):
@@ -372,7 +372,7 @@ pytest -v
 
 <br/>
 
-<sub><strong>Video Encoder Bot</strong> · Powered by Python, Pyrofork, FFmpeg &amp; MongoDB</sub>
+<sub><strong>Video Encoder Bot</strong> · Powered by Python, Kurigram, FFmpeg &amp; MongoDB</sub>
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:7C3AED,50:312E81,100:0F172A&height=100&section=footer" width="100%" alt="Footer Wave" />
 

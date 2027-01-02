@@ -6,13 +6,14 @@ from __future__ import annotations
 
 from pyrogram import Client, filters
 from pyrogram.enums import ChatType
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup
 
 from database import db
 from handlers.group import format_group_settings_text
 from handlers.state import prompt_reply_markup, set_awaiting_input
 from keyboards.admin import admin_groups_keyboard
 from keyboards.groups import group_settings_keyboard
+from keyboards.styles import STYLE_DANGER, STYLE_PRIMARY, styled_button
 from utils.formatting import escape_html, format_datetime, safe_edit_text
 from utils.permissions import has_admin_permission
 
@@ -62,7 +63,7 @@ def register_admin_groups(app: Client) -> None:
             groups = await db.list_authorized_groups(skip=page * 10, limit=10)
             rows = [
                 [
-                    InlineKeyboardButton(
+                    styled_button(
                         f"🏢 {g.get('group_title', 'Group')[:28]} ({g['group_id']})",
                         callback_data=f"adm:grp:view:{g['group_id']}",
                     )
@@ -71,12 +72,12 @@ def register_admin_groups(app: Client) -> None:
             ]
             nav = []
             if page > 0:
-                nav.append(InlineKeyboardButton("⬅️ Prev", callback_data=f"adm:grp:list:{page-1}"))
+                nav.append(styled_button("⬅️ Prev", callback_data=f"adm:grp:list:{page-1}"))
             if len(groups) == 10:
-                nav.append(InlineKeyboardButton("Next ➡️", callback_data=f"adm:grp:list:{page+1}"))
+                nav.append(styled_button("Next ➡️", callback_data=f"adm:grp:list:{page+1}"))
             if nav:
                 rows.append(nav)
-            rows.append([InlineKeyboardButton("⬅️ Back", callback_data="adm:grp")])
+            rows.append([styled_button("⬅️ Back", callback_data="adm:grp", style=STYLE_PRIMARY)])
             await query.answer()
             await safe_edit_text(
                 query.message,
@@ -98,10 +99,10 @@ def register_admin_groups(app: Client) -> None:
                 reply_markup=InlineKeyboardMarkup(
                     [
                         [
-                            InlineKeyboardButton("⚙️ Edit Group Settings", callback_data=f"adm:grp:edit:{gid}"),
-                            InlineKeyboardButton("🗑️ Unauthorize", callback_data=f"adm:grp:unauth:{gid}"),
+                            styled_button("⚙️ Edit Group Settings", callback_data=f"adm:grp:edit:{gid}", style=STYLE_PRIMARY),
+                            styled_button("🗑️ Unauthorize", callback_data=f"adm:grp:unauth:{gid}", style=STYLE_DANGER),
                         ],
-                        [InlineKeyboardButton("⬅️ Back", callback_data="adm:grp:list:0")],
+                        [styled_button("⬅️ Back", callback_data="adm:grp:list:0", style=STYLE_PRIMARY)],
                     ]
                 ),
             )
@@ -158,5 +159,5 @@ def register_admin_groups(app: Client) -> None:
                 f"• Authorized Groups: <b>{total_auth}</b> (Total tracked: {total_all})\n"
                 f"• Total Group Jobs: <b>{grp_jobs}</b>\n"
                 f"• Completed Group Jobs: <b>{grp_done}</b>",
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Back", callback_data="adm:grp")]]),
+                reply_markup=InlineKeyboardMarkup([[styled_button("⬅️ Back", callback_data="adm:grp", style=STYLE_PRIMARY)]]),
             )

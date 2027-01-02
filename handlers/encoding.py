@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import copy
 from pyrogram import Client, filters
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup
 
 from database import db
 from handlers.state import (
@@ -18,6 +18,7 @@ from handlers.state import (
     render_encoding_view,
     set_awaiting_input,
 )
+from keyboards.styles import STYLE_DANGER, styled_button
 from services.ffmpeg import (
     AV1_CODECS,
     DEFAULT_AV1_CRF,
@@ -290,7 +291,7 @@ def register_encoding_handlers(app: Client) -> None:
                 f"📍 <b>Position:</b> #{pos}\n"
                 f"📄 <b>File:</b> <code>{escape_html(job.get('file_name'))}</code>",
                 reply_markup=InlineKeyboardMarkup(
-                    [[InlineKeyboardButton("❌ Cancel Job", callback_data=f"job:cancel:{job_id}")]]
+                    [[styled_button("❌ Cancel Job", callback_data=f"job:cancel:{job_id}", style=STYLE_DANGER)]]
                 ),
             )
 
